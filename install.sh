@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.16
-LOCAL_VERSION="6.2.16"
+# Velkeep 面板 V6.2.17
+LOCAL_VERSION="6.2.17"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：先 sudo -i，再重跑安装命令。"; exit 1; fi
 
 cat << 'EOF' > /usr/local/bin/vk
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.16"
+LOCAL_VERSION="6.2.17"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：先 sudo -i，再输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -130,16 +130,17 @@ fetch_script() {
 }
 # ====================================================
 
-# 解锁检测上游测完可能等输入或挂住: 断 stdin + 5 分钟上限, 保证回到返回提示
+# 解锁检测上游要先选项目(-m 4 只是只测 IPv4, 无选类参数): 喂固定 11=AI 平台,
+# 喂完即 EOF, 测完再等输入也因 EOF 退出; 5 分钟上限防挂, 保证回到返回提示
 run_unlock_test() {
     local rc
     if [[ -x /usr/bin/unlock-test ]]; then
-        timeout 300 /usr/bin/unlock-test "$@" < /dev/null
-        rc=$?
+        printf '11\n' | timeout 300 /usr/bin/unlock-test "$@"
+        rc=${PIPESTATUS[1]}
     else
         local FETCH_SCRIPT_TIMEOUT=300
-        fetch_script https://unlock.icmp.ing/scripts/test.sh "$@" < /dev/null
-        rc=$?
+        printf '11\n' | fetch_script https://unlock.icmp.ing/scripts/test.sh "$@"
+        rc=${PIPESTATUS[1]}
     fi
     [ "$rc" -eq 124 ] && echo -e "\n${yellow}⏱️ 检测超过 5 分钟没结束，已停掉。网络慢或上游卡住，稍后重测。${plain}"
     return 0
@@ -3198,7 +3199,7 @@ EOF_CERT
                     fmt_size() { awk -v b="$1" 'BEGIN{ if(b>=1073741824) printf "%.1fG",b/1073741824; else if(b>=1048576) printf "%.1fM",b/1048576; else if(b>=1024) printf "%.0fK",b/1024; else printf "%dB",b }'; }
                     TOTAL_BYTES=0
                     if [ ${#MOD_NAMES[@]} -gt 0 ]; then
-                        echo -e "${cyan}扫描到的资产（回车只打默认项）：${plain}"
+                        echo -e "${cyan}扫描到的资产，标[默认打]的回车就打包，标[可选]的默认不打：${plain}"
                         for i in "${!MOD_NAMES[@]}"; do
                             sz=$(timeout 15 du -sb ${MOD_PATHS[$i]} 2>/dev/null | awk '{s+=$1} END{print s+0}')
                             fc=$(timeout 15 find ${MOD_PATHS[$i]} -type f 2>/dev/null | wc -l)
@@ -3211,7 +3212,8 @@ EOF_CERT
                     else
                         echo -e "${yellow}没扫到可打包资产，可在下一步加自定义路径。${plain}"
                     fi
-                    read -p "👉 回车打默认项，输编号切换（默认项=排除，可选项=加入，如 5,7），0 返回: " pack_confirm
+                    echo -e "怎么选，看例子：\n  直接回车 = 只打上面标[默认打]的\n  输 8,9,10 = 默认的照打，再加上第 8、9、10 项\n  输 2 = 不打第 2 项，其余默认的照打\n  输 0 = 返回，不打包"
+                    read -p "👉 回车，或输编号: " pack_confirm
                     if [ "$pack_confirm" = "0" ]; then
                         rm -f /root/crontab_backup.txt; echo -e "${yellow}已取消。${plain}"; continue
                     fi
