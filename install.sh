@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.15
-LOCAL_VERSION="6.2.15"
+# Velkeep 面板 V6.2.16
+LOCAL_VERSION="6.2.16"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：先 sudo -i，再重跑安装命令。"; exit 1; fi
 
 cat << 'EOF' > /usr/local/bin/vk
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.15"
+LOCAL_VERSION="6.2.16"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：先 sudo -i，再输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -119,10 +119,30 @@ fetch_script() {
         echo -e "${red}❌ 下载为空：$url，查网络后重试。${plain}"
         rm -f "$tmp"; return 1
     fi
-    bash "$tmp" "$@"
+    if [ "${FETCH_SCRIPT_TIMEOUT:-0}" -gt 0 ] 2>/dev/null; then
+        timeout "$FETCH_SCRIPT_TIMEOUT" bash "$tmp" "$@"
+    else
+        bash "$tmp" "$@"
+    fi
     local rc=$?
     rm -f "$tmp"
     return $rc
+}
+# ====================================================
+
+# 解锁检测上游测完可能等输入或挂住: 断 stdin + 5 分钟上限, 保证回到返回提示
+run_unlock_test() {
+    local rc
+    if [[ -x /usr/bin/unlock-test ]]; then
+        timeout 300 /usr/bin/unlock-test "$@" < /dev/null
+        rc=$?
+    else
+        local FETCH_SCRIPT_TIMEOUT=300
+        fetch_script https://unlock.icmp.ing/scripts/test.sh "$@" < /dev/null
+        rc=$?
+    fi
+    [ "$rc" -eq 124 ] && echo -e "\n${yellow}⏱️ 检测超过 5 分钟没结束，已停掉。网络慢或上游卡住，稍后重测。${plain}"
+    return 0
 }
 # ====================================================
 
@@ -1199,7 +1219,7 @@ EOF_BBR
     9)
         while true; do
             clear
-            echo -e "\n${blue}=== 🧹 清理 ===${plain}\n  ${green}1.${plain} 🧹 清理 (日志/apt缓存/旧内核/释放内存)"
+            echo -e "\n${blue}=== 🧹 清理 ===${plain}\n  ${green}1.${plain} 🧹 清理 (日志/apt缓存/旧内核/Docker构建缓存/释放内存)"
             echo -e "  ${yellow}2.${plain} 🛑 停 WARP (只停进程，不删配置)\n  ${red}3.${plain} 🗑️ 卸载 WARP 防护 (删客户端)\n  ${cyan}0.${plain} 🔙 返回"
             echo -e "${cyan}---------------------------------------------------${plain}"
             read -p "👉 选清理模式 [0-3]: " clean_choice
@@ -1280,7 +1300,15 @@ EOF_BBR
                         echo -e "   [${cyan}未发现可移除的旧内核，已跳过${plain}]"
                     fi
                     
-                    echo -e "\n${green}🎉 清理完成。日志/缓存/旧内核清理没动代理、Docker 与业务配置。${plain}\n${yellow}journal 活跃日志清不掉属正常；apt lists 若仍偏大，可手动 apt-get update${plain}"
+                    
+                    # 6. Docker 构建缓存：只删做镜像的中间层，不动容器/镜像/数据卷
+                    if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+                        _dk_cache=$(docker system df --format '{{.Type}} {{.Size}}' 2>/dev/null | awk '/^Build Cache/{print $3}')
+                        echo -e " 🐳  6. Docker 构建缓存 ${_dk_cache:-未知}，清理中（只删缓存，不动容器/镜像/数据卷）..."
+                        _dk_total=$(docker builder prune -f 2>/dev/null | awk '/^Total:/{print $2}')
+                        echo -e "   [${green}构建缓存已清理 ✅ 腾出 ${_dk_total:-0B}${plain}]"
+                    fi
+                    echo -e "\n${green}🎉 清理完成。没动代理与业务配置，Docker 只删了构建缓存。${plain}\n${yellow}journal 活跃日志清不掉属正常；apt lists 若仍偏大，可手动 apt-get update${plain}"
                     read -p "👉 回车继续..."
                     ;;
                 2)
@@ -1363,11 +1391,7 @@ EOF_BBR
                 ;;
             1)
                 echo -e "\n${cyan}🚀 原生 IP 检测，不走 WARP...${plain}"
-                if [[ -x /usr/bin/unlock-test ]]; then
-                    /usr/bin/unlock-test -m 4
-                else
-                    fetch_script https://unlock.icmp.ing/scripts/test.sh -m 4
-                fi
+                run_unlock_test -m 4
                 ;;
             2)
                 if [[ -n "$proxy_port" ]]; then
@@ -1377,18 +1401,10 @@ EOF_BBR
                     _eg6=$(timeout 3 curl -x socks5h://127.0.0.1:$proxy_port -s https://api6.ipify.org 2>/dev/null | tr -d '\r\n')
                     [[ -n "$_eg4" ]] && echo -e "${green}出口 IPv4：$_eg4${plain}"
                     [[ -n "$_eg6" ]] && echo -e "${green}出口 IPv6：$_eg6${plain}"
-                    if [[ -x /usr/bin/unlock-test ]]; then
-                        /usr/bin/unlock-test -socks-proxy "socks5://127.0.0.1:$proxy_port" -m 4
-                    else
-                        fetch_script https://unlock.icmp.ing/scripts/test.sh -socks-proxy "socks5://127.0.0.1:$proxy_port" -m 4
-                    fi
+                    run_unlock_test -socks-proxy "socks5://127.0.0.1:$proxy_port" -m 4
                 elif [[ -n "$warp_iface" ]]; then
                     echo -e "\n${cyan}🚀 WARP 出口检测，走虚拟网卡 ($warp_iface)...${plain}"
-                    if [[ -x /usr/bin/unlock-test ]]; then
-                        /usr/bin/unlock-test -I "$warp_iface" -m 4
-                    else
-                        fetch_script https://unlock.icmp.ing/scripts/test.sh -I "$warp_iface" -m 4
-                    fi
+                    run_unlock_test -I "$warp_iface" -m 4
                 else
                     echo -e "\n${red}❌ WARP 没开！先去 WARP 菜单开，再测 2 号。${plain}"
                     read -p "👉 按回车返回检测菜单..."
@@ -1676,7 +1692,7 @@ EOF2
 # 子进程运行，不污染登录 shell 的变量和时区
 if [ -n "$SSH_CLIENT" ] && [ -z "$TG_ALERT_TRIGGERED" ]; then
     export TG_ALERT_TRIGGERED=1
-    /usr/local/bin/ssh_tg_alert.sh >/dev/null 2>&1 &
+    env -u TG_ALERT_TRIGGERED /usr/local/bin/ssh_tg_alert.sh >/dev/null 2>&1 &
 fi
 EOF_HOOK
                         
@@ -3148,43 +3164,62 @@ EOF_CERT
             case $fleet_choice in
                 1)
                     echo -e "\n${blue}--- 🧳 资产打包 ---${plain}"
-                    MOD_NAMES=(); MOD_PATHS=()
+                    MOD_NAMES=(); MOD_PATHS=(); MOD_DEFAULT=()
                     CORE_FOUND=""
                     for dir in /etc/vx_vne /etc/x-ui /etc/3x-ui /etc/s-box /etc/sing-box /usr/local/etc/sing-box /etc/xray /usr/local/etc/xray /etc/mihomo /root/agsbx; do
                         [ -e "$dir" ] && CORE_FOUND="$CORE_FOUND $dir"
                     done
-                    [ -n "$CORE_FOUND" ] && MOD_NAMES+=("代理核心配置") && MOD_PATHS+=("${CORE_FOUND# }")
+                    [ -n "$CORE_FOUND" ] && MOD_NAMES+=("代理核心配置") && MOD_PATHS+=("${CORE_FOUND# }") && MOD_DEFAULT+=(1)
                     ACME_FOUND=""
                     [ -d "/root/.acme.sh" ] && ACME_FOUND="/root/.acme.sh"
                     [ -d "$HOME/.acme.sh" ] && ACME_FOUND="$HOME/.acme.sh"
-                    [ -n "$ACME_FOUND" ] && MOD_NAMES+=("Acme 证书") && MOD_PATHS+=("$ACME_FOUND")
-                    [ -f "/etc/velkeep_tg.conf" ] && MOD_NAMES+=("TG 凭证") && MOD_PATHS+=("/etc/velkeep_tg.conf")
+                    [ -n "$ACME_FOUND" ] && MOD_NAMES+=("Acme 证书") && MOD_PATHS+=("$ACME_FOUND") && MOD_DEFAULT+=(1)
+                    [ -f "/etc/velkeep_tg.conf" ] && MOD_NAMES+=("TG 凭证") && MOD_PATHS+=("/etc/velkeep_tg.conf") && MOD_DEFAULT+=(1)
                     if crontab -l > /root/crontab_backup.txt 2>/dev/null && [ -s /root/crontab_backup.txt ]; then
-                        MOD_NAMES+=("定时任务"); MOD_PATHS+=("/root/crontab_backup.txt")
+                        MOD_NAMES+=("定时任务"); MOD_PATHS+=("/root/crontab_backup.txt"); MOD_DEFAULT+=(1)
                     else
                         rm -f /root/crontab_backup.txt
                     fi
+                    # 可选资产: 存在才列; 小件默认打, 大件(/opt项目/Docker卷)默认不打, 输编号加入
+                    [ -d /etc/nginx ] && MOD_NAMES+=("Nginx 配置") && MOD_PATHS+=("/etc/nginx") && MOD_DEFAULT+=(1)
+                    [ -f /usr/local/bin/vx ] && MOD_NAMES+=("vx 程序") && MOD_PATHS+=("/usr/local/bin/vx") && MOD_DEFAULT+=(1)
+                    SVC_FOUND=""
+                    for svc in /etc/systemd/system/*.service; do
+                        [ -f "$svc" ] && [ ! -L "$svc" ] && SVC_FOUND="$SVC_FOUND $svc"
+                    done
+                    [ -n "$SVC_FOUND" ] && MOD_NAMES+=("自建 systemd 服务") && MOD_PATHS+=("${SVC_FOUND# }") && MOD_DEFAULT+=(1)
+                    if [ -d /opt ]; then
+                        for proj in /opt/*/; do
+                            proj="${proj%/}"
+                            [ -d "$proj" ] && MOD_NAMES+=("可选·/opt 项目 $(basename "$proj")") && MOD_PATHS+=("$proj") && MOD_DEFAULT+=(0)
+                        done
+                    fi
+                    [ -d /var/lib/docker/volumes ] && MOD_NAMES+=("可选·Docker 数据卷") && MOD_PATHS+=("/var/lib/docker/volumes") && MOD_DEFAULT+=(0)
                     fmt_size() { awk -v b="$1" 'BEGIN{ if(b>=1073741824) printf "%.1fG",b/1073741824; else if(b>=1048576) printf "%.1fM",b/1048576; else if(b>=1024) printf "%.0fK",b/1024; else printf "%dB",b }'; }
                     TOTAL_BYTES=0
                     if [ ${#MOD_NAMES[@]} -gt 0 ]; then
-                        echo -e "${cyan}将打包（默认全选）：${plain}"
+                        echo -e "${cyan}扫描到的资产（回车只打默认项）：${plain}"
                         for i in "${!MOD_NAMES[@]}"; do
-                            sz=$(du -sb ${MOD_PATHS[$i]} 2>/dev/null | awk '{s+=$1} END{print s+0}')
-                            fc=$(find ${MOD_PATHS[$i]} -type f 2>/dev/null | wc -l)
-                            TOTAL_BYTES=$((TOTAL_BYTES+sz))
-                            echo -e "  $((i+1)). ${MOD_NAMES[$i]}  $(fmt_size "$sz")  ${fc} 个文件  ${MOD_PATHS[$i]}"
+                            sz=$(timeout 15 du -sb ${MOD_PATHS[$i]} 2>/dev/null | awk '{s+=$1} END{print s+0}')
+                            fc=$(timeout 15 find ${MOD_PATHS[$i]} -type f 2>/dev/null | wc -l)
+                            tag="默认打"; [ "${MOD_DEFAULT[$i]}" = "0" ] && tag="可选·默认不打"
+                            note=""; [ "$sz" -gt 47185920 ] && note=" ${red}⚠️ 超45MB，推不了TG(Bot上限50MB)，建议分两次打包或只存本地${plain}"
+                            [ "${MOD_DEFAULT[$i]}" = "1" ] && TOTAL_BYTES=$((TOTAL_BYTES+sz))
+                            echo -e "  $((i+1)). [${tag}] ${MOD_NAMES[$i]}  $(fmt_size "$sz")  ${fc} 个文件  ${MOD_PATHS[$i]}${note}"
                         done
-                        echo -e "  预计总大小: $(fmt_size "$TOTAL_BYTES")（压缩后更小）"
+                        echo -e "  默认项预计: $(fmt_size "$TOTAL_BYTES")（压缩后更小；超45MB推不了TG）"
                     else
                         echo -e "${yellow}没扫到可打包资产，可在下一步加自定义路径。${plain}"
                     fi
-                    read -p "👉 回车全打，输编号排除（如 2,4），0 返回: " pack_confirm
+                    read -p "👉 回车打默认项，输编号切换（默认项=排除，可选项=加入，如 5,7），0 返回: " pack_confirm
                     if [ "$pack_confirm" = "0" ]; then
                         rm -f /root/crontab_backup.txt; echo -e "${yellow}已取消。${plain}"; continue
                     fi
                     BACKUP_ITEMS=()
                     for i in "${!MOD_NAMES[@]}"; do
-                        case ",${pack_confirm// /}," in *",$((i+1)),"*) echo -e "⏭️  排除 ${MOD_NAMES[$i]}";; *) BACKUP_ITEMS+=(${MOD_PATHS[$i]}) ;; esac
+                        sel="${MOD_DEFAULT[$i]}"
+                        case ",${pack_confirm// /}," in *",$((i+1)),"*) [ "$sel" = "1" ] && sel=0 || sel=1 ;; esac
+                        if [ "$sel" = "1" ]; then BACKUP_ITEMS+=(${MOD_PATHS[$i]}); else echo -e "⏭️  不打 ${MOD_NAMES[$i]}"; fi
                     done
                     # 自定义路径: 记住上次 (/etc/velkeep_backup.conf 一行一个, 无敏感值)
                     LAST_CUSTOM=()
@@ -3250,7 +3285,16 @@ EOF_CERT
                     if [ -f /etc/velkeep_tg.conf ]; then
                         ( source /etc/velkeep_tg.conf; [ -n "$GLOBAL_TG_TOKEN" ] && [ -n "$GLOBAL_TG_CHATID" ] ) && TG_OK=1
                     fi
-                    if [ "$TG_OK" = "1" ]; then
+                    PKG_BYTES=$(stat -c %s "$BACKUP_FILE" 2>/dev/null || echo 0)
+                    if [ "$TG_OK" = "1" ] && [ "$PKG_BYTES" -gt 47185920 ]; then
+                        echo -e "${red}⚠️ 包 $(fmt_size "$PKG_BYTES") 超过45MB，TG Bot上限50MB，推不了，不硬推。${plain}"
+                        read -p "👉 回车只存本地，输 s 看分包办法: " big_choice
+                        if [ "$big_choice" = "s" ]; then
+                            echo -e "分包: ${green}split -b 40M $BACKUP_FILE $BACKUP_FILE.part-${plain}，分片逐个传；新机合并: ${green}cat $BACKUP_FILE.part-* > $(basename "$BACKUP_FILE")${plain} 再 vk restore。"
+                            echo -e "或回22号分两次打包：一次默认小件推TG，大件单独存本地。"
+                        fi
+                        echo -e "${yellow}包只留本地: $BACKUP_FILE${plain}"
+                    elif [ "$TG_OK" = "1" ]; then
                         read -p "👉 推到 TG 保管？(回车推，n 跳过): " send_tg
                         if [[ "${send_tg,,}" != "n" ]]; then
                             if [ -z "$backup_pwd" ]; then
@@ -3278,12 +3322,12 @@ EOF_CERT
                     if [ -f /tmp/.velkeep_tg_pushed ]; then
                         rm -f /tmp/.velkeep_tg_pushed
                         echo -e "  1. 电脑 TG 的 Bot 对话里，把包文件下载到电脑"
-                        echo -e "  2. 电脑打开 PowerShell，上传到新机（命令在电脑跑，不在服务器跑；端口和IP换新机的）："
+                        echo -e "  2. 电脑打开 PowerShell，上传到新机（命令在电脑跑，不在服务器跑；下面路径只是例子，按你电脑实际下载位置改，TG下载目录因人而异；端口和IP换新机的）："
                         echo -e "     ${green}scp -P 22 \"D:\\Downloads\\Telegram Desktop\\$(basename "$BACKUP_FILE")\" root@新机IP:/root/${plain}"
                     else
                         echo -e "  1. 电脑打开 PowerShell，把包从本机下载到电脑（命令在电脑跑；旧IP换本机IP）："
                         echo -e "     ${green}scp -P $SSH_PORT root@旧IP:$BACKUP_FILE ./${plain}"
-                        echo -e "  2. 再上传到新机（端口和IP换新机的）："
+                        echo -e "  2. 再上传到新机（路径按你电脑实际位置改；端口和IP换新机的）："
                         echo -e "     ${green}scp -P 22 $(basename "$BACKUP_FILE") root@新机IP:/root/${plain}"
                     fi
                     echo -e "  3. 新机装面板：${green}bash <(curl -Ls https://raw.githubusercontent.com/VeloxSpace/velkeep/main/install.sh)${plain}"
@@ -3500,8 +3544,10 @@ EOF_CERT
         # 八：防火墙
         echo -e "\n${cyan}🧱 八：防火墙${plain}\n--------------------------------------------------------"
         scan_fw=""
-        if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi 'active'; then
-            scan_fw="ufw 管理中 | 规则 $(ufw status 2>/dev/null | grep -cE 'ALLOW|DENY|REJECT') 条"
+        if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+            scan_ufw_n=$(ufw status numbered 2>/dev/null | grep -cE '^\[ *[0-9]+\]')
+            [ "${scan_ufw_n:-0}" -eq 0 ] && scan_ufw_n=$(ufw status 2>/dev/null | grep -ciE 'allow|deny|reject|limit')
+            scan_fw="ufw 管理中 | 规则 ${scan_ufw_n:-0} 条"
         elif systemctl is-active --quiet firewalld 2>/dev/null; then
             scan_fw="firewalld 管理中 | 区域 $(firewall-cmd --get-active-zones 2>/dev/null | grep -cv 'interfaces:')"
         elif command -v nft >/dev/null 2>&1 && [ -n "$(nft list ruleset 2>/dev/null | head -n 1)" ]; then
@@ -3540,6 +3586,37 @@ EOF_CERT
           | sort -rh | head -n 8 | while read size path; do
             printf "  📁 路径: \033[1;33m%-30s\033[0m | ⚖️ 大小: \033[1;31m%s\033[0m\n" "$path" "$size"
         done
+        # 十一：证书清单（只看域名与到期，不显示密钥）
+        echo -e "\n${cyan}🔐 十一：证书清单${plain}\n--------------------------------------------------------"
+        scan_cert_found=0
+        scan_acme=""
+        [ -f "$SCAN_P/root/.acme.sh/acme.sh" ] && scan_acme="$SCAN_P/root/.acme.sh/acme.sh"
+        [ -z "$scan_acme" ] && [ -f "$HOME/.acme.sh/acme.sh" ] && scan_acme="$HOME/.acme.sh/acme.sh"
+        if [ -n "$scan_acme" ]; then
+            scan_certs=$("$scan_acme" --list 2>/dev/null | awk 'NR>1 && NF>=2 {print "  🔐 "$1" | 续签日 "$NF}')
+            if [ -n "$scan_certs" ]; then echo "$scan_certs"; scan_cert_found=1; fi
+        fi
+        if [ -d "$SCAN_P/etc/letsencrypt/live" ]; then
+            for scan_cf in $(timeout 5 find "$SCAN_P/etc/letsencrypt/live" -maxdepth 2 -name cert.pem 2>/dev/null | head -n 10); do
+                scan_cd=$(basename "$(dirname "$scan_cf")")
+                scan_ce=$(openssl x509 -enddate -noout -in "$scan_cf" 2>/dev/null | cut -d= -f2)
+                echo -e "  🔐 $scan_cd | 到期 ${scan_ce:-未知}"; scan_cert_found=1
+            done
+        fi
+        [ "$scan_cert_found" -eq 0 ] && echo -e "  ⚪ 没发现 acme/letsencrypt 证书。"
+
+        # 十二：开机启动项（enabled 服务，非系统项醒目）
+        echo -e "\n${cyan}🚀 十二：开机启动项${plain}\n--------------------------------------------------------"
+        scan_boot=$(systemctl list-unit-files --type=service --state=enabled --no-pager --no-legend 2>/dev/null | awk '{print $1}' | sed 's/\.service$//')
+        scan_boot_n=$(printf '%s\n' "$scan_boot" | grep -c .)
+        scan_boot_user=$(printf '%s\n' "$scan_boot" | grep -vE "$IGNORE_SVCS|getty|console|plymouth|keyboard|setvtrgb|haveged|rc-local|containerd|docker|nginx|fail2ban|warp|sing-box|xray|vx-|velkeep|polaris" | grep .)
+        echo -e "  开机自启服务 ${scan_boot_n:-0} 个"
+        if [ -n "$scan_boot_user" ]; then
+            echo -e "  ${yellow}非系统自启（自己装的/陌生项看这里）: $(printf '%s\n' "$scan_boot_user" | head -n 14 | paste -sd' ' -)${plain}"
+        else
+            echo -e "  非系统自启: 无"
+        fi
+
         echo -e "\n${green}🎉 扫描完毕。${plain}\n💡 ${yellow}去 22 号备份，复制上面路径打包！${plain}"
 
         echo -e "\n${yellow}------------------------------------------${plain}"
@@ -3786,6 +3863,12 @@ for _mig_f in ssh_tg_alert.sh tg_boot_alert.sh velkeep_pulse_alert.sh velkeep_wa
         echo "✅ ${_mig_f} 文案/时区已刷新为台北口径 (备份 .bak)"
     fi
 done
+# 已部署 SSH 登录 hook 双重守卫修复: hook 导出的标记不能传给报警脚本，否则脚本判已触发不发送
+if [ -f /etc/profile.d/velkeep-ssh-alert.sh ] && grep -q '^    /usr/local/bin/ssh_tg_alert.sh' /etc/profile.d/velkeep-ssh-alert.sh; then
+    cp -a /etc/profile.d/velkeep-ssh-alert.sh /etc/profile.d/velkeep-ssh-alert.sh.bak
+    sed -i 's#^    /usr/local/bin/ssh_tg_alert.sh#    env -u TG_ALERT_TRIGGERED /usr/local/bin/ssh_tg_alert.sh#' /etc/profile.d/velkeep-ssh-alert.sh
+    echo "✅ SSH 登录报警 hook 已修复 (标记不再传给报警脚本)"
+fi
 # 子机清单和密钥改名迁移 (同一把钥匙，子机已授权不用重装；旧文件留 .bak)
 if [ ! -f /root/.velkeep_fleet_nodes.txt ] && [ -f /root/.velox_fleet_nodes.txt ]; then
     cp -a /root/.velox_fleet_nodes.txt /root/.velkeep_fleet_nodes.txt && mv /root/.velox_fleet_nodes.txt /root/.velox_fleet_nodes.txt.bak
