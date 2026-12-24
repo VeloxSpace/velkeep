@@ -1,8 +1,8 @@
 #!/bin/bash
-# 自动生成并运行 Velox 面板 (V6.2.11 全域兼容满血终极版 - 智能嗅探 + 原子防护)
-LOCAL_VERSION="6.2.11"
+# 自动生成并运行 Velkeep 面板 (V6.2.12 全域兼容满血终极版 - 智能嗅探 + 原子防护)
+LOCAL_VERSION="6.2.12"
 
-cat << 'EOF' > /usr/local/bin/velox
+cat << 'EOF' > /usr/local/bin/vk
 #!/bin/bash 
 # 定义内部颜色变量
 blue='\033[38;5;39m'
@@ -12,7 +12,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.11"
+LOCAL_VERSION="6.2.12"
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
     PKG_REMOVE="apt-get remove --purge -yqq"
@@ -102,7 +102,7 @@ check_core_latest() {
 
 fetch_script() {
     local url="$1"; shift
-    local tmp; tmp=$(mktemp /tmp/velox-fetch.XXXXXX) || return 1
+    local tmp; tmp=$(mktemp /tmp/velkeep-fetch.XXXXXX) || return 1
     if ! curl -fsSL --max-time 15 "$url" -o "$tmp"; then
         echo -e "${red}❌ 下载失败：$url，请检查网络后重试。${plain}"
         rm -f "$tmp"; return 1
@@ -120,15 +120,15 @@ fetch_script() {
 
 # ================= 🚀 命令行入参拦截器 (CLI 模式) =================
 if [ "$1" == "restore" ]; then
-    echo -e "\n${blue}=== 🛰️ Velox 星际资产恢复程序 ===${plain}"
+    echo -e "\n${blue}=== 🛰️ Velkeep 星际资产恢复程序 ===${plain}"
     
     has_enc=0
     has_plain=0
-    [ -f "/root/Velox_Assets_Backup.tar.gz.enc" ] && has_enc=1
-    [ -f "/root/Velox_Assets_Backup.tar.gz" ] && has_plain=1
+    [ -f "/root/Velkeep_Assets_Backup.tar.gz.enc" ] && has_enc=1
+    [ -f "/root/Velkeep_Assets_Backup.tar.gz" ] && has_plain=1
 
     if [ $has_enc -eq 0 ] && [ $has_plain -eq 0 ]; then
-        echo -e "${red}❌ 致命错误：在 /root 目录下未探测到任何 Velox 资产包裹！${plain}"
+        echo -e "${red}❌ 致命错误：在 /root 目录下未探测到任何 Velkeep 资产包裹！${plain}"
         echo -e "${yellow}请先将包裹 (.tar.gz 或 .enc) 上传至 /root 目录后再执行此命令。${plain}"
         exit 1
     fi
@@ -144,26 +144,26 @@ if [ "$1" == "restore" ]; then
         read -s -p "👉 请输入加密密文钥匙: " decrypt_pwd
         echo ""
         if ! openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:"$decrypt_pwd" \
-            -in /root/Velox_Assets_Backup.tar.gz.enc \
-            -out /root/Velox_Assets_Backup.tar.gz 2>/dev/null; then
+            -in /root/Velkeep_Assets_Backup.tar.gz.enc \
+            -out /root/Velkeep_Assets_Backup.tar.gz 2>/dev/null; then
             echo -e "${red}❌ 密码错误或包裹已损坏！脱壳失败。${plain}"
-            rm -f /root/Velox_Assets_Backup.tar.gz
+            rm -f /root/Velkeep_Assets_Backup.tar.gz
             exit 1
         fi
         echo -e "${green}✅ 密码验证通过，脱壳成功！${plain}"
         # 脱壳成功后删除加密包，避免残留
-        rm -f /root/Velox_Assets_Backup.tar.gz.enc
+        rm -f /root/Velkeep_Assets_Backup.tar.gz.enc
     fi
 
     # 2. 解包覆盖
     echo -e "${cyan}⏳ 正在校验包裹完整性...${plain}"
-    if ! tar -tzf /root/Velox_Assets_Backup.tar.gz >/dev/null 2>&1; then
+    if ! tar -tzf /root/Velkeep_Assets_Backup.tar.gz >/dev/null 2>&1; then
         echo -e "${red}❌ 包裹完整性校验失败！文件可能已损坏或传输不完整。${plain}"
-        rm -f /root/Velox_Assets_Backup.tar.gz
+        rm -f /root/Velkeep_Assets_Backup.tar.gz
         exit 1
     fi
     echo -e "${green}✅ 校验通过，正在执行物理解包与资产强行覆盖...${plain}"
-    if ! tar -xzpPf /root/Velox_Assets_Backup.tar.gz -C / >/dev/null 2>&1; then
+    if ! tar -xzpPf /root/Velkeep_Assets_Backup.tar.gz -C / >/dev/null 2>&1; then
         echo -e "${red}❌ 解包失败！请检查包裹是否完整或权限是否足够。${plain}"
         exit 1
     fi
@@ -176,11 +176,11 @@ if [ "$1" == "restore" ]; then
 
     # 3. 重启常见核心服务（失败忽略）
     echo -e "${cyan}⏳ 正在向各核心服务发送重启脉冲...${plain}"
-    systemctl restart nginx sing-box xray x-ui 3x-ui cloudflared velox-argo argo warp-go 2>/dev/null
+    systemctl restart nginx sing-box xray x-ui 3x-ui cloudflared velkeep-argo argo warp-go 2>/dev/null
     echo -e "${green}✅ 服务重启指令已下发${plain}"
 
     # 4. 抹除痕迹
-    rm -f /root/Velox_Assets_Backup.tar.gz /root/Velox_Assets_Backup.tar.gz.enc /root/crontab_backup.txt
+    rm -f /root/Velkeep_Assets_Backup.tar.gz /root/Velkeep_Assets_Backup.tar.gz.enc /root/crontab_backup.txt
 
     echo -e "\n${green}🎉 资产覆盖恢复成功！本地包裹已无痕物理销毁。${plain}"
     echo -e "${purple}节点、证书与安全防线已满血复活！${plain}\n"
@@ -189,14 +189,14 @@ fi
 # =================================================================
 
 # ================= 🚀 主菜单异步状态引擎 =================
-STATUS_DIR="/tmp/velox_status"
+STATUS_DIR="/tmp/velkeep_status"
 mkdir -p "$STATUS_DIR" 2>/dev/null
 chmod 700 "$STATUS_DIR" 2>/dev/null
 
-cleanup_velox_status() {
+cleanup_velkeep_status() {
     rm -rf "$STATUS_DIR" 2>/dev/null
 }
-trap cleanup_velox_status EXIT
+trap cleanup_velkeep_status EXIT
 
 refresh_status_async() {
     local lock="$STATUS_DIR/refresh.lock"
@@ -245,9 +245,9 @@ refresh_status_async() {
             fi
 
             # SSH 防御
-            if systemctl is-active --quiet velox-defender 2>/dev/null || systemctl is-active --quiet fail2ban 2>/dev/null; then
+            if systemctl is-active --quiet velkeep-defender 2>/dev/null || systemctl is-active --quiet fail2ban 2>/dev/null; then
                 echo "running" > "$STATUS_DIR/f2b.stat"
-            elif [ -f "/etc/systemd/system/velox-defender.service" ] || command -v fail2ban-client &>/dev/null; then
+            elif [ -f "/etc/systemd/system/velkeep-defender.service" ] || command -v fail2ban-client &>/dev/null; then
                 echo "stopped" > "$STATUS_DIR/f2b.stat"
             else
                 echo "not_installed" > "$STATUS_DIR/f2b.stat"
@@ -261,14 +261,14 @@ refresh_status_async() {
             fi
 
             # 流量管家
-            if [ -f "/usr/local/bin/velox_traffic_alert.sh" ]; then
+            if [ -f "/usr/local/bin/velkeep_traffic_alert.sh" ]; then
                 echo "deployed" > "$STATUS_DIR/traffic.stat"
             else
                 echo "not_set" > "$STATUS_DIR/traffic.stat"
             fi
 
            # 🚀 OTA 智能雷达：抛弃 txt，直接从 GitHub 的 install.sh 源码中暴搜版本号！
-            local remote=$(curl -fsL -m 5 "https://raw.githubusercontent.com/VeloxSpace/Velox-VPS-Panel/main/install.sh?t=$RANDOM" 2>/dev/null | grep -m 1 "LOCAL_VERSION=" | cut -d '"' -f2)
+            local remote=$(curl -fsL -m 5 "https://raw.githubusercontent.com/VeloxSpace/velkeep/main/install.sh?t=$RANDOM" 2>/dev/null | grep -m 1 "LOCAL_VERSION=" | cut -d '"' -f2)
             [ -z "$remote" ] && remote="$LOCAL_VERSION"
             remote=$(echo "$remote" | tr -d '\n' | tr -d '\r')
             echo "$remote" > "$STATUS_DIR/version.stat"
@@ -389,7 +389,7 @@ echo -e "${cyan}=======================================================${plain}"
     
     # --- 第四板块：系统防御与自动化运维 ---
     echo -e "\n${blue}[ 板块四：⚙️ 系统防御与自动化运维 ]${plain}"
-    echo -e "  ${purple}15.${plain} 📈 ${purple}Velox 流量大管家 (防扣费/防停机/月账单)${plain} ${traffic_stat}"
+    echo -e "  ${purple}15.${plain} 📈 ${purple}Velkeep 流量大管家 (防扣费/防停机/月账单)${plain} ${traffic_stat}"
     echo -e "  ${purple}16.${plain} 💽 ${purple}自定义管理虚拟内存 Swap (1G小鸡救星)${plain}"
     echo -e "  ${purple}17.${plain} 📝 ${purple}修改服务器主机名 (给 VPS 轻松改名)${plain}"
     echo -e "  ${purple}18.${plain} 🔄 ${purple}系统维护与内核调度 (全系常规更新 / 高危换核)${plain}"
@@ -403,7 +403,7 @@ echo -e "${cyan}=======================================================${plain}"
     echo -e "  ${yellow}23.${plain} 🔍 ${yellow}全域资产雷达 (多维内核级 Socket 嗅探 / 隐藏进程爆破)${plain}"
     
     echo -e "${cyan}  ---------------------------------------------------${plain}"
-    echo -e "  ${purple}i.${plain} 🔄 ${purple}OTA 在线平滑升级 (获取 Velox 最新防弹装甲)${plain}"
+    echo -e "  ${purple}i.${plain} 🔄 ${purple}OTA 在线平滑升级 (获取 Velkeep 最新防弹装甲)${plain}"
     echo -e "  ${red}U.${plain} 🗑️  ${red}一键卸载本面板 (清理无痕)${plain}"
     echo -e "  ${red}0.${plain} ❌ ${red}退出面板${plain}"
     echo -e "${cyan}=====================================================${plain}"
@@ -442,10 +442,10 @@ echo -e "${cyan}=======================================================${plain}"
         # ================= 代理核心深度体检 + 智能手术台 =================
         send_tg_core() {
             local action="$1" core="$2"
-            [ ! -f /etc/velox_tg.conf ] && return
-            source /etc/velox_tg.conf 2>/dev/null
+            [ ! -f /etc/velkeep_tg.conf ] && return
+            source /etc/velkeep_tg.conf 2>/dev/null
             [ -z "$GLOBAL_TG_TOKEN" ] || [ -z "$GLOBAL_TG_CHATID" ] && return
-            local MSG="🔧 <b>[Velox 核心操作通知]</b>
+            local MSG="🔧 <b>[Velkeep 核心操作通知]</b>
 主机: <code>$(hostname)</code>
 操作: <b>${action}</b>
 核心: <code>${core}</code>
@@ -503,7 +503,7 @@ echo -e "${cyan}=======================================================${plain}"
                 sing-box)    units="$units vx-core sing-box s-box singbox" ;;
                 xray)        units="$units xray x-ui 3x-ui" ;;
                 mihomo)      units="$units mihomo clash-meta clash" ;;
-                cloudflared) units="$units cloudflared vx-argo velox-argo argo" ;;
+                cloudflared) units="$units cloudflared vx-argo velkeep-argo argo" ;;
             esac
             echo "$units" | tr ' ' '\n' | sort -u | tr '\n' ' '
         }
@@ -515,7 +515,7 @@ echo -e "${cyan}=======================================================${plain}"
             # 🚀 注入记忆留存：拔管前，提取并刻录最后遗言
             local info=$(get_core_info "$name")
             if [ -n "$info" ]; then
-                echo "$info" | sed -E "s/^[[:space:]]*[0-9]+[[:space:]]+//" > "/tmp/.velox_${name}_cmd.cache"
+                echo "$info" | sed -E "s/^[[:space:]]*[0-9]+[[:space:]]+//" > "/tmp/.velkeep_${name}_cmd.cache"
             fi
 
             local units=$(collect_related_units "$name")
@@ -553,9 +553,9 @@ echo -e "${cyan}=======================================================${plain}"
             local old_cmd=""
             if [ -n "$info" ]; then
                 old_cmd=$(echo "$info" | sed -E "s/^[[:space:]]*[0-9]+[[:space:]]+//")
-                echo "$old_cmd" > "/tmp/.velox_${name}_cmd.cache"
+                echo "$old_cmd" > "/tmp/.velkeep_${name}_cmd.cache"
             else
-                [ -f "/tmp/.velox_${name}_cmd.cache" ] && old_cmd=$(cat "/tmp/.velox_${name}_cmd.cache")
+                [ -f "/tmp/.velkeep_${name}_cmd.cache" ] && old_cmd=$(cat "/tmp/.velkeep_${name}_cmd.cache")
             fi
 
             local units=$(collect_related_units "$name")
@@ -588,7 +588,7 @@ echo -e "${cyan}=======================================================${plain}"
                 echo -e "${yellow}⚠️ Systemd 唤醒失败，使用原命令拉起...${plain}"
                 # 🚀 降维修复：如果是临时 Argo，把输出引流到临时文件，拒绝黑洞！
                 if [ "$name" = "cloudflared" ]; then
-                    nohup $old_cmd > /tmp/velox_argo_guerilla.log 2>&1 &
+                    nohup $old_cmd > /tmp/velkeep_argo_guerilla.log 2>&1 &
                 else
                     nohup $old_cmd >/dev/null 2>&1 &
                 fi
@@ -649,7 +649,7 @@ echo -e "${cyan}=======================================================${plain}"
                else
                     # 🚀 注入全网奇葩路径特征库（注意：不要加 local，防 Bash 报错）
                     is_installed=0
-                    if command -v "$core" >/dev/null 2>&1 || [ -f "/usr/local/bin/$core" ] || [ -f "/tmp/.velox_${core}_cmd.cache" ]; then is_installed=1
+                    if command -v "$core" >/dev/null 2>&1 || [ -f "/usr/local/bin/$core" ] || [ -f "/tmp/.velkeep_${core}_cmd.cache" ]; then is_installed=1
                     elif [ "$core" = "xray" ] && { [ -f "/usr/local/x-ui/bin/xray-linux-amd64" ] || [ -f "/usr/local/x-ui/bin/xray" ] || systemctl list-unit-files 2>/dev/null | grep -qi "x-ui.service"; }; then is_installed=1
                     elif [ "$core" = "sing-box" ] && { [ -f "/etc/s-box/sing-box" ] || systemctl list-unit-files 2>/dev/null | grep -qiE "sing-box|s-box|vx-core"; }; then is_installed=1
                     elif [ "$core" = "mihomo" ] && { [ -f "/usr/local/bin/clash-meta" ] || [ -f "/usr/local/bin/mihomo" ] || systemctl list-unit-files 2>/dev/null | grep -qiE "mihomo|clash"; }; then is_installed=1
@@ -866,7 +866,7 @@ echo -e "${cyan}=======================================================${plain}"
 
         # 宿主机 systemd 节点向服务
         ACTIVE_ARGO_SVC=""
-        for svc in cloudflared velox-argo argo; do
+        for svc in cloudflared velkeep-argo argo; do
             if systemctl is-active --quiet "$svc" 2>/dev/null; then
                 ACTIVE_ARGO_SVC="$svc"
                 break
@@ -925,8 +925,8 @@ echo -e "${cyan}=======================================================${plain}"
                 else
                     # 3) 临时隧道：优先游击队日志，再按「节点服务/节点 PID」关联的近期日志，避免旧 journal 脏 URL
                     argo_url=""
-                    [ -f /tmp/velox_argo_guerilla.log ] && \
-                        argo_url=$(grep -oE '[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/velox_argo_guerilla.log 2>/dev/null | tail -n 1)
+                    [ -f /tmp/velkeep_argo_guerilla.log ] && \
+                        argo_url=$(grep -oE '[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/velkeep_argo_guerilla.log 2>/dev/null | tail -n 1)
 
                     if [ -z "$argo_url" ] && [ -n "$ACTIVE_ARGO_SVC" ]; then
                         argo_url=$(journalctl -u "$ACTIVE_ARGO_SVC" --no-pager -n 80 --since "30 min ago" 2>/dev/null \
@@ -978,7 +978,7 @@ echo -e "${cyan}=======================================================${plain}"
         kernel_version=$(uname -r | awk -F- '{print $1}')
         kernel_main=$(echo $kernel_version | awk -F. '{print $1"."$2}')
         current_cc=$(sysctl net.ipv4.tcp_congestion_control 2>/dev/null | awk '{print $3}')
-        BBR_CONF="/etc/sysctl.d/99-velox-bbr-ultimate.conf"
+        BBR_CONF="/etc/sysctl.d/99-velkeep-bbr-ultimate.conf"
         
         awk -v ver="$kernel_main" 'BEGIN {if (ver < 4.9) exit 0; else exit 1}' && {
             echo -e "${red}❌ 致命错误：内核 ($kernel_version) 低于 4.9！强行注入将触发物理断网！${plain}"
@@ -1010,7 +1010,7 @@ echo -e "${cyan}=======================================================${plain}"
             read -p "👉 是否【物理拆除】BBR 引擎与所有网络调优？(y/n): " act_rm
             if [[ "${act_rm,,}" == "y" ]]; then
                 echo -e "\n${yellow}执行焦土化物理拆除...${plain}"
-                rm -f "$BBR_CONF" /etc/modules-load.d/velox-bbr.conf /etc/sysctl.d/99-velox-network.conf 2>/dev/null
+                rm -f "$BBR_CONF" /etc/modules-load.d/velkeep-bbr.conf /etc/sysctl.d/99-velkeep-network.conf 2>/dev/null
                 sed -i '/rmem_max/d; /wmem_max/d; /tcp_rmem/d; /tcp_wmem/d; /udp_rmem_min/d; /udp_wmem_min/d; /tcp_fastopen/d; /file-max/d; /ip_local_port_range/d; /default_qdisc/d; /tcp_congestion_control/d' /etc/sysctl.conf >/dev/null 2>&1
                 sysctl -w net.ipv4.tcp_congestion_control=cubic >/dev/null 2>&1
                 sysctl -w net.core.default_qdisc=fq_codel >/dev/null 2>&1
@@ -1026,11 +1026,11 @@ echo -e "${cyan}=======================================================${plain}"
         [[ "${act_add,,}" != "y" ]] && { echo ""; read -p "👉 按【回车键】返回..."; continue; }
 
         echo -e "\n${cyan}>>> 正在剥离旧规则并注入全新融合协议...${plain}"
-        rm -f /etc/sysctl.d/99-velox-bbr.conf /etc/sysctl.d/99-velox-network.conf 2>/dev/null
+        rm -f /etc/sysctl.d/99-velkeep-bbr.conf /etc/sysctl.d/99-velkeep-network.conf 2>/dev/null
         sed -i '/rmem_max/d; /wmem_max/d; /tcp_rmem/d; /tcp_wmem/d; /udp_rmem_min/d; /udp_wmem_min/d; /tcp_fastopen/d; /file-max/d; /ip_local_port_range/d; /default_qdisc/d; /tcp_congestion_control/d' /etc/sysctl.conf >/dev/null 2>&1
         
         modprobe tcp_bbr 2>/dev/null
-        echo "tcp_bbr" > /etc/modules-load.d/velox-bbr.conf
+        echo "tcp_bbr" > /etc/modules-load.d/velkeep-bbr.conf
 
         total_mem=$(free -m | awk '/^Mem:/{print $2}')
         echo -e "🧠 ${cyan}雷达侦测到物理内存: ${plain}${total_mem} MB"
@@ -1086,7 +1086,7 @@ EOF_BBR
             echo -e "\n${green}🎉 BBR 及全量网络优化配置点火成功！冲突隐患已彻底肃清！${plain}"
         else
             echo -e "\n${red}❌ 点火失败！当前内核或云服务商环境受限。${plain}"
-            rm -f "$BBR_CONF" /etc/modules-load.d/velox-bbr.conf
+            rm -f "$BBR_CONF" /etc/modules-load.d/velkeep-bbr.conf
         fi
         echo ""; read -p "👉 按【回车键】返回主菜单..."
         ;;
@@ -1483,7 +1483,7 @@ EOF_BBR
        14)
             while true; do
                 echo -e "\n${blue}=== 🚨 Telegram 全局防线与智能报警监控中枢 ===${plain}"
-                TG_CONF="/etc/velox_tg.conf"
+                TG_CONF="/etc/velkeep_tg.conf"
 
                 # 动态侦测全局凭证状态
                 if [ -f "$TG_CONF" ] && grep -q "GLOBAL_TG_TOKEN" "$TG_CONF"; then
@@ -1501,7 +1501,7 @@ EOF_BBR
                 fi
 
                 # 动态侦测每日脉搏晨报状态
-                P_CRON=$(crontab -l 2>/dev/null | grep "velox_pulse_alert.sh")
+                P_CRON=$(crontab -l 2>/dev/null | grep "velkeep_pulse_alert.sh")
                 if [ -n "$P_CRON" ]; then
                     P_MIN_RAW=$(echo "$P_CRON" | awk '{print $1}')
                     P_HOUR_RAW=$(echo "$P_CRON" | awk '{print $2}')
@@ -1516,7 +1516,7 @@ EOF_BBR
                 fi
 
                 # 动态侦测秒级哨兵状态
-                W_CRON=$(crontab -l 2>/dev/null | grep "velox_watchdog.sh")
+                W_CRON=$(crontab -l 2>/dev/null | grep "velkeep_watchdog.sh")
                 if [ -n "$W_CRON" ]; then
                     WATCHDOG_STAT="${green}运行中 ✅${plain}"
                 else
@@ -1528,7 +1528,7 @@ EOF_BBR
                 echo -e "  ${yellow}3.${plain} ⚡ 部署/重置 [核心防猝死秒级哨兵] 实时盯防 (当前: $WATCHDOG_STAT)"
                 echo -e "  ${red}4.${plain} 🗑️ 彻底卸载 SSH、开机、晨报及哨兵防线"
                 echo -e "  ${purple}5.${plain} ⚙️ 全局 TG 机器人凭证管理 (当前: $TG_CRED_STAT)"
-                echo -e "      ${yellow}└─ 更改/删除当前 Velox 大管家的全局防线凭证${plain}"
+                echo -e "      ${yellow}└─ 更改/删除当前 Velkeep 大管家的全局防线凭证${plain}"
                 echo -e "  ${cyan}0.${plain} 🔙 返回主菜单"
                 echo -e "${cyan}----------------------------------------------------------------------${plain}"
                 read -p "👉 请选择操作 [0-5]: " tg_main_choice
@@ -1570,7 +1570,7 @@ EOF_BBR
                         
                         cat << 'EOF2' > /usr/local/bin/ssh_tg_alert.sh
 #!/bin/bash
-source /etc/velox_tg.conf
+source /etc/velkeep_tg.conf
 if [ -z "$TG_ALERT_TRIGGERED" ]; then
     export TG_ALERT_TRIGGERED=1
     export TZ="Asia/Shanghai"
@@ -1599,13 +1599,13 @@ EOF2
                         
                         cat << 'EOF2' > /usr/local/bin/tg_boot_alert.sh
 #!/bin/bash
-source /etc/velox_tg.conf
+source /etc/velkeep_tg.conf
 export TZ="Asia/Shanghai"
 sleep 30
 if systemctl is-active --quiet sing-box 2>/dev/null || pgrep -x "sing-box" >/dev/null 2>&1; then SB_STAT="运行中 ✅"; else SB_STAT="未运行/未安装 ⚠️"; fi
 if systemctl is-active --quiet xray 2>/dev/null || pgrep -x "xray" >/dev/null 2>&1 || pgrep -x "aegis-xray" >/dev/null 2>&1 || pgrep -f "[/ ]xray( |$)|aegis-xray|xray-linux" >/dev/null 2>&1; then XR_STAT="运行中 ✅"; else XR_STAT="未运行/未安装 ⚠️"; fi
 ARGO_STAT="未运行/无自启 ⚠️"
-if systemctl is-active --quiet cloudflared 2>/dev/null || systemctl is-active --quiet velox-argo 2>/dev/null || systemctl is-active --quiet argo 2>/dev/null; then
+if systemctl is-active --quiet cloudflared 2>/dev/null || systemctl is-active --quiet velkeep-argo 2>/dev/null || systemctl is-active --quiet argo 2>/dev/null; then
     ARGO_STAT="运行中 ✅"
 else
     for _apid in $(pgrep -x cloudflared 2>/dev/null); do
@@ -1618,7 +1618,7 @@ else
 fi
 if pgrep -x "mihomo" >/dev/null 2>&1 || pgrep -f "clash-meta" >/dev/null 2>&1; then MH_STAT="运行中 ✅"; elif command -v mihomo >/dev/null 2>&1 || [ -f /usr/local/bin/mihomo ] || [ -f /usr/local/bin/clash-meta ]; then MH_STAT="未运行 ⚠️"; else MH_STAT="未安装 ⚠️"; fi
 if systemctl is-active --quiet warp-go 2>/dev/null || systemctl is-active --quiet wg-quick@wgcf 2>/dev/null || systemctl is-active --quiet warp-svc 2>/dev/null || ip link show wg0 >/dev/null 2>&1 || ip link show warp >/dev/null 2>&1 || { systemctl is-active --quiet vx-core.service 2>/dev/null && grep -q '"warp-ep"' /etc/vx_vne/config.json 2>/dev/null; }; then WARP_STAT="已就绪 ✅"; else WARP_STAT="未开启/未安装 ⚠️"; fi
-MSG="🟢 <b>[Velox 系统复苏通知]</b>
+MSG="🟢 <b>[Velkeep 系统复苏通知]</b>
 Sir，您的服务器 <code>$(hostname)</code> 已完成重启并成功连网！
 📊 <b>【核心体检报告】</b>
 🚀 Sing-box : $SB_STAT
@@ -1666,9 +1666,9 @@ EOF3
                         fi
                         
                         echo -e "${cyan}正在锻造每日节点存活体检脚本...${plain}"
-                        cat << 'EOF_P' > /usr/local/bin/velox_pulse_alert.sh
+                        cat << 'EOF_P' > /usr/local/bin/velkeep_pulse_alert.sh
 #!/bin/bash
-source /etc/velox_tg.conf
+source /etc/velkeep_tg.conf
 
 # 🚀 绝杀 1：强行注入全量环境网道，治好 Cron 的赛博瞎子！
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
@@ -1732,7 +1732,7 @@ DISK_TOTAL=$(df -h / | awk '/\// {print $2}' | sed 's/i//g')
 DISK_USED=$(df -h / | awk '/\// {print $3}' | sed 's/i//g')
 DISK_PCT=$(df -h / | awk '/\// {print $5}')
 
-MSG="📊 <b>[Velox 每日体检晨报]</b>
+MSG="📊 <b>[Velkeep 每日体检晨报]</b>
 --------------------------------------
 🖥️ <b>阵地:</b> <code>$(hostname)</code>
 🌍 <b>IP:</b> <code>${IP_ADDR}</code>
@@ -1756,9 +1756,9 @@ else
     curl -s -m 5 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" -d "chat_id=${GLOBAL_TG_CHATID}" -d "parse_mode=HTML" --data-urlencode "text=$MSG" > /dev/null 2>&1
 fi
 EOF_P
-                        chmod +x /usr/local/bin/velox_pulse_alert.sh
-                        crontab -l 2>/dev/null | grep -v "velox_pulse_alert.sh" | crontab -
-                        (crontab -l 2>/dev/null; echo "$p_min $p_hour * * * /usr/local/bin/velox_pulse_alert.sh") | crontab -
+                        chmod +x /usr/local/bin/velkeep_pulse_alert.sh
+                        crontab -l 2>/dev/null | grep -v "velkeep_pulse_alert.sh" | crontab -
+                        (crontab -l 2>/dev/null; echo "$p_min $p_hour * * * /usr/local/bin/velkeep_pulse_alert.sh") | crontab -
                         # 格式化分钟，确保输入 5 显示 05
                         formatted_min=$(printf "%02d" $p_min)
                         echo -e "\n${green}✅ 部署成功！系统将于每天北京时间 ${p_hour}:${formatted_min} 定时播报节点生死报告。${plain}"
@@ -1773,10 +1773,10 @@ EOF_P
                         
                         echo -e "\n${cyan}正在向系统底层注入多核智能秒级监控探针...${plain}"
                         # 核心升级 2：全域矩阵化扫描 (动态保护 sing-box, xray, cloudflared)
-                        cat << 'EOF_WATCH' > /usr/local/bin/velox_watchdog.sh
+                        cat << 'EOF_WATCH' > /usr/local/bin/velkeep_watchdog.sh
 #!/bin/bash
-source /etc/velox_tg.conf
-declare -a CORE_TARGETS=("sing-box" "xray" "cloudflared" "velox-argo" "mihomo" "clash-meta")
+source /etc/velkeep_tg.conf
+declare -a CORE_TARGETS=("sing-box" "xray" "cloudflared" "velkeep-argo" "mihomo" "clash-meta")
 
 for PROC in "${CORE_TARGETS[@]}"; do
     # 只有系统中确实存在该实体命令，才将其纳入秒级监控雷达
@@ -1810,26 +1810,26 @@ for PROC in "${CORE_TARGETS[@]}"; do
     fi
 done
 EOF_WATCH
-                        chmod +x /usr/local/bin/velox_watchdog.sh
-                        crontab -l 2>/dev/null | grep -v "velox_watchdog.sh" | crontab -
-                        (crontab -l 2>/dev/null; echo "* * * * * /usr/local/bin/velox_watchdog.sh") | crontab -
+                        chmod +x /usr/local/bin/velkeep_watchdog.sh
+                        crontab -l 2>/dev/null | grep -v "velkeep_watchdog.sh" | crontab -
+                        (crontab -l 2>/dev/null; echo "* * * * * /usr/local/bin/velkeep_watchdog.sh") | crontab -
                         echo -e "\n${green}✅ 部署成功！智能哨兵已开启全域扫描，自动挂载当前 VPS 上的所有核心进行保护！${plain}"
                         read -p "👉 按【回车键】继续..."
                         ;;
 
                     4)
-                        if [ ! -f "/usr/local/bin/ssh_tg_alert.sh" ] && ! crontab -l 2>/dev/null | grep -qE "velox_pulse_alert.sh|velox_watchdog.sh"; then
+                        if [ ! -f "/usr/local/bin/ssh_tg_alert.sh" ] && ! crontab -l 2>/dev/null | grep -qE "velkeep_pulse_alert.sh|velkeep_watchdog.sh"; then
                             echo -e "\n${yellow}⚠️ 当前未部署任何防线，无需卸载。${plain}"
                         else
                             echo -e "\n${yellow}正在进行焦土化清除...${plain}"
-                            rm -f /usr/local/bin/ssh_tg_alert.sh /usr/local/bin/tg_boot_alert.sh /etc/systemd/system/tg_boot_alert.service /usr/local/bin/velox_pulse_alert.sh /usr/local/bin/velox_watchdog.sh /tmp/*_dead.flag
+                            rm -f /usr/local/bin/ssh_tg_alert.sh /usr/local/bin/tg_boot_alert.sh /etc/systemd/system/tg_boot_alert.service /usr/local/bin/velkeep_pulse_alert.sh /usr/local/bin/velkeep_watchdog.sh /tmp/*_dead.flag
                             sed -i '/ssh_tg_alert.sh/d' /etc/profile /etc/bash.bashrc
                             systemctl disable --now tg_boot_alert.service >/dev/null 2>&1
                             systemctl daemon-reload
                             
                             echo -e "${yellow}正在扫描定时任务旧版残余...${plain}"
-                            if crontab -l 2>/dev/null | grep -qE "api.telegram.org|velox_pulse_alert.sh|velox_watchdog.sh"; then
-                                crontab -l 2>/dev/null | grep -vE "api.telegram.org|velox_pulse_alert.sh|velox_watchdog.sh" | crontab -
+                            if crontab -l 2>/dev/null | grep -qE "api.telegram.org|velkeep_pulse_alert.sh|velkeep_watchdog.sh"; then
+                                crontab -l 2>/dev/null | grep -vE "api.telegram.org|velkeep_pulse_alert.sh|velkeep_watchdog.sh" | crontab -
                                 echo -e "${green}✅ 定时报警指令、晨报及秒级哨兵已彻底清理！${plain}"
                             fi
                             echo -e "${green}✅ 所有本地安全防线已彻底无痕卸载！(注：全局凭证仍保留)${plain}"
@@ -1849,7 +1849,7 @@ EOF_WATCH
                         fi
                         echo -e "\n请选择操作："
                         echo -e "  ${green}1.${plain} 重新输入并物理覆盖配置"
-                        echo -e "  ${red}2.${plain} 彻底删除全局凭证 (💥 将同时强拆 Velox 的所有报警进程)"
+                        echo -e "  ${red}2.${plain} 彻底删除全局凭证 (💥 将同时强拆 Velkeep 的所有报警进程)"
                         echo -e "  ${yellow}0.${plain} 取消并返回"
                         read -p "👉 请选择 [0-2]: " cred_choice
                         case "$cred_choice" in
@@ -1857,9 +1857,9 @@ EOF_WATCH
                                 read -p "🔑 请输入新的 TG Bot Token: " new_token
                                 read -p "💬 请输入新的 TG Chat ID: " new_chatid
                                 if [[ -n "$new_token" && -n "$new_chatid" ]]; then
-                                    echo "GLOBAL_TG_TOKEN=\"$new_token\"" > /etc/velox_tg.conf
-                                    echo "GLOBAL_TG_CHATID=\"$new_chatid\"" >> /etc/velox_tg.conf
-                                    chmod 600 /etc/velox_tg.conf  # 👈 补上这一行：物理强锁！
+                                    echo "GLOBAL_TG_TOKEN=\"$new_token\"" > /etc/velkeep_tg.conf
+                                    echo "GLOBAL_TG_CHATID=\"$new_chatid\"" >> /etc/velkeep_tg.conf
+                                    chmod 600 /etc/velkeep_tg.conf  # 👈 补上这一行：物理强锁！
                                     source "$TG_CONF"
                                     echo -e "${green}✅ 全局凭证已物理覆写！${plain}"
                                 else
@@ -1867,19 +1867,19 @@ EOF_WATCH
                                 fi
                                 ;;
                             2)
-                                rm -f /etc/velox_tg.conf
+                                rm -f /etc/velkeep_tg.conf
                                 unset GLOBAL_TG_TOKEN
                                 unset GLOBAL_TG_CHATID
                                 echo -e "${green}🗑️ 全局 TG 配置文件已被物理蒸发！${plain}"
                                 
-                                if [ -f "/usr/local/bin/ssh_tg_alert.sh" ] || crontab -l 2>/dev/null | grep -qE "velox_pulse_alert.sh|velox_watchdog.sh"; then
-                                    rm -f /usr/local/bin/ssh_tg_alert.sh /usr/local/bin/tg_boot_alert.sh /etc/systemd/system/tg_boot_alert.service /usr/local/bin/velox_pulse_alert.sh /usr/local/bin/velox_watchdog.sh /tmp/*_dead.flag
+                                if [ -f "/usr/local/bin/ssh_tg_alert.sh" ] || crontab -l 2>/dev/null | grep -qE "velkeep_pulse_alert.sh|velkeep_watchdog.sh"; then
+                                    rm -f /usr/local/bin/ssh_tg_alert.sh /usr/local/bin/tg_boot_alert.sh /etc/systemd/system/tg_boot_alert.service /usr/local/bin/velkeep_pulse_alert.sh /usr/local/bin/velkeep_watchdog.sh /tmp/*_dead.flag
                                     sed -i '/ssh_tg_alert.sh/d' /etc/profile /etc/bash.bashrc
                                     systemctl disable --now tg_boot_alert.service >/dev/null 2>&1
-                                    if crontab -l 2>/dev/null | grep -qE "api.telegram.org|velox_pulse_alert.sh|velox_watchdog.sh"; then
-                                        crontab -l 2>/dev/null | grep -vE "api.telegram.org|velox_pulse_alert.sh|velox_watchdog.sh" | crontab -
+                                    if crontab -l 2>/dev/null | grep -qE "api.telegram.org|velkeep_pulse_alert.sh|velkeep_watchdog.sh"; then
+                                        crontab -l 2>/dev/null | grep -vE "api.telegram.org|velkeep_pulse_alert.sh|velkeep_watchdog.sh" | crontab -
                                     fi
-                                    echo -e "${yellow}⚠️ 已联动彻底卸载 Velox 的所有本地报警防线！${plain}"
+                                    echo -e "${yellow}⚠️ 已联动彻底卸载 Velkeep 的所有本地报警防线！${plain}"
                                 fi
                                 systemctl daemon-reload
                                 ;;
@@ -1913,13 +1913,13 @@ EOF_WATCH
                 echo 'MonthlyMonths 12' >> /etc/vnstat.conf
             fi
         fi
-        TG_CONF="/etc/velox_tg.conf"
+        TG_CONF="/etc/velkeep_tg.conf"
 
         while true; do
             # ======== 🚀 动态嗅探防线状态 ========
-            if [ -f "/usr/local/bin/velox_traffic_alert.sh" ]; then
-                LIMIT_VAL=$(grep "^LIMIT_GB=" /usr/local/bin/velox_traffic_alert.sh | cut -d '=' -f2 | tr -d '"')
-                MODE_STR=$(grep "^MODE_NAME=" /usr/local/bin/velox_traffic_alert.sh | cut -d '=' -f2 | tr -d '"')
+            if [ -f "/usr/local/bin/velkeep_traffic_alert.sh" ]; then
+                LIMIT_VAL=$(grep "^LIMIT_GB=" /usr/local/bin/velkeep_traffic_alert.sh | cut -d '=' -f2 | tr -d '"')
+                MODE_STR=$(grep "^MODE_NAME=" /usr/local/bin/velkeep_traffic_alert.sh | cut -d '=' -f2 | tr -d '"')
                 GUARD_STAT="${green}运行中✅ (红线:${LIMIT_VAL}G | 模式:${MODE_STR})${plain}"
             else
                 GUARD_STAT="${yellow}未部署⚠️${plain}"
@@ -1929,7 +1929,7 @@ EOF_WATCH
 
             clear
             echo -e "${cyan}=======================================================${plain}"
-            echo -e "      📈 Velox 流量大管家 (C语言内核引擎 / 无缝重构版)"
+            echo -e "      📈 Velkeep 流量大管家 (C语言内核引擎 / 无缝重构版)"
             echo -e "      当前监听主网卡: ${yellow}$DEFAULT_IF${plain}"
             echo -e "${cyan}=======================================================${plain}"
             echo -e "  ${green}1.${plain} 📊 查看看板 (本次临时内存流量 & 本月持久化账单)"
@@ -1979,7 +1979,7 @@ EOF_WATCH
                         if echo "$VNSTAT_OUT" | grep -qE "Not enough data|not found|No data"; then
                             echo -e "${yellow}⚠️ 数据库刚建立，底层正在疯狂采集中。请稍候查看！${plain}"
                         else
-                            echo -e "${green}✅ 流量统计引擎已激活！Velox 已接管 [$DEFAULT_IF] 网卡。${plain}\n${cyan}$VNSTAT_OUT${plain}"
+                            echo -e "${green}✅ 流量统计引擎已激活！Velkeep 已接管 [$DEFAULT_IF] 网卡。${plain}\n${cyan}$VNSTAT_OUT${plain}"
                         fi
                     else
                         echo -e "${cyan}$VNSTAT_OUT${plain}"
@@ -1994,12 +1994,12 @@ EOF_WATCH
                         read -p "👉 按【回车键】继续..."; continue
                     fi
 
-                    if [ -f "/usr/local/bin/velox_traffic_alert.sh" ]; then
+                    if [ -f "/usr/local/bin/velkeep_traffic_alert.sh" ]; then
                         echo -e "\n${green}✅ 检测到当前已部署流量熔断防线！${plain}"
                         read -p "👉 请选择操作 (r:重新配置 / d:彻底卸载 / n:返回): " guard_choice
                         if [[ "${guard_choice,,}" == "d" ]]; then
-                            rm -f /usr/local/bin/velox_traffic_alert.sh
-                            crontab -l 2>/dev/null | grep -v "velox_traffic_alert.sh" | crontab -
+                            rm -f /usr/local/bin/velkeep_traffic_alert.sh
+                            crontab -l 2>/dev/null | grep -v "velkeep_traffic_alert.sh" | crontab -
                             echo -e "${green}✅ 流量报警防线已无痕卸载！${plain}"
                             read -p "👉 按【回车键】继续..."; continue
                         elif [[ "${guard_choice,,}" != "r" ]]; then continue; fi
@@ -2044,9 +2044,9 @@ EOF_WATCH
 
                     echo -e "\n${cyan}正在锻造底层极客哨兵...${plain}"
                     
-                    cat << EOF_ALERT > /usr/local/bin/velox_traffic_alert.sh
+                    cat << EOF_ALERT > /usr/local/bin/velkeep_traffic_alert.sh
 #!/bin/bash
-source /etc/velox_tg.conf
+source /etc/velkeep_tg.conf
 IFACE="$DEFAULT_IF"
 LIMIT_GB="$limit_gb"
 MODE_NAME="$MODE_NAME"
@@ -2066,12 +2066,12 @@ TRIGGER_100=\$(awk -v u="\$USAGE_GB" -v l="\$LIMIT_GB" 'BEGIN{print (u >= l) ? 1
 TRIGGER_80=\$(awk -v u="\$USAGE_GB" -v l="\$LIMIT_GB" 'BEGIN{print (u >= l * 0.8) ? 1 : 0}')
 
 CURRENT_MONTH=\$(date +%Y-%m)
-LOCK_80="/tmp/velox_warn_80_\${CURRENT_MONTH}.lock"
-LOCK_100="/tmp/velox_warn_100_\${CURRENT_MONTH}.lock"
+LOCK_80="/tmp/velkeep_warn_80_\${CURRENT_MONTH}.lock"
+LOCK_100="/tmp/velkeep_warn_100_\${CURRENT_MONTH}.lock"
 
 if [ "\$TRIGGER_100" -eq 1 ]; then
     if [ ! -f "\$LOCK_100" ]; then
-        MSG="🚨 <b>[Velox 流量熔断绝杀]</b>
+        MSG="🚨 <b>[Velkeep 流量熔断绝杀]</b>
 Sir，您的机器 <code>\$(hostname)</code> 本月【\$MODE_NAME】已飙升至 <b>\${USAGE_GB} GB</b>！
 已突破设定的 \${LIMIT_GB} GB 终极红线，请火速处理防止天价账单！"
         curl -s -m 5 -X POST "https://api.telegram.org/bot\$GLOBAL_TG_TOKEN/sendMessage" -d "chat_id=\$GLOBAL_TG_CHATID" -d "parse_mode=HTML" --data-urlencode "text=\$MSG" >/dev/null 2>&1
@@ -2080,7 +2080,7 @@ Sir，您的机器 <code>\$(hostname)</code> 本月【\$MODE_NAME】已飙升至
 elif [ "\$TRIGGER_80" -eq 1 ]; then
     if [ ! -f "\$LOCK_80" ]; then
         LIMIT_80=\$(awk -v l="\$LIMIT_GB" 'BEGIN{print l * 0.8}')
-        MSG="⚠️ <b>[Velox 流量超标预警]</b>
+        MSG="⚠️ <b>[Velkeep 流量超标预警]</b>
 Sir注意！您的机器 <code>\$(hostname)</code> 本月【\$MODE_NAME】已达 <b>\${USAGE_GB} GB</b>！
 已触发 80% 安全警戒线 (\${LIMIT_80} GB)，请合理安排使用！"
         curl -s -m 5 -X POST "https://api.telegram.org/bot\$GLOBAL_TG_TOKEN/sendMessage" -d "chat_id=\$GLOBAL_TG_CHATID" -d "parse_mode=HTML" --data-urlencode "text=\$MSG" >/dev/null 2>&1
@@ -2088,14 +2088,14 @@ Sir注意！您的机器 <code>\$(hostname)</code> 本月【\$MODE_NAME】已达
     fi
 fi
 EOF_ALERT
-                    chmod +x /usr/local/bin/velox_traffic_alert.sh
-                    crontab -l 2>/dev/null | grep -v "velox_traffic_alert.sh" | crontab -
-                    (crontab -l 2>/dev/null; echo "0 * * * * /usr/local/bin/velox_traffic_alert.sh") | crontab -
+                    chmod +x /usr/local/bin/velkeep_traffic_alert.sh
+                    crontab -l 2>/dev/null | grep -v "velkeep_traffic_alert.sh" | crontab -
+                    (crontab -l 2>/dev/null; echo "0 * * * * /usr/local/bin/velkeep_traffic_alert.sh") | crontab -
                     
                     # 🚀 发送连通性测试信
                     USAGE_GB=$(vnstat -i "$DEFAULT_IF" --oneline b 2>/dev/null | awk -F';' -v mode="$MODE_NAME" '{if($1=="1"){b=(mode=="出站上传(TX)")?$10:$11}else{b=(mode=="出站上传(TX)")?$11:$12}; printf "%.2f", b/1073741824}')
                     WARN_GB=$(awk -v l="$limit_gb" 'BEGIN{print l * 0.8}')
-                    TEST_MSG="🟢 <b>[Velox 流量管家]</b> 部署测试！
+                    TEST_MSG="🟢 <b>[Velkeep 流量管家]</b> 部署测试！
 服务器 <code>$(hostname)</code> 流量防线已激活！
 👉 <b>监控网卡:</b> $DEFAULT_IF
 👉 <b>监控模式:</b> $MODE_NAME
@@ -2112,7 +2112,7 @@ EOF_ALERT
                 3)
                     clear
                     echo -e "${cyan}=======================================================${plain}"
-                    echo -e "     📈 Velox 极客视窗 - 无闪烁实时网络监控仪"
+                    echo -e "     📈 Velkeep 极客视窗 - 无闪烁实时网络监控仪"
                     echo -e "     💡 ${yellow}直接在键盘按【任意键】即可无缝退出${plain}"
                     echo -e "${cyan}=======================================================${plain}\n\n\n"
                     
@@ -2379,7 +2379,7 @@ EOF_ALERT
             fi
 
             defender_status="${red}裸奔中 (未部署防爆破)${plain}"
-            if systemctl is-active --quiet velox-defender 2>/dev/null; then
+            if systemctl is-active --quiet velkeep-defender 2>/dev/null; then
                 defender_status="${cyan}已激活 (纯 Bash 轻量机枪塔)${plain}"
             elif systemctl is-active --quiet fail2ban 2>/dev/null; then
                 defender_status="${purple}已激活 (Fail2Ban 工业级装甲)${plain}"
@@ -2447,19 +2447,19 @@ EOF_ALERT
                         [ -f "/var/log/secure" ] && grep "Failed password" /var/log/secure 2>/dev/null
                         [ -f "/var/log/secure.1" ] && grep "Failed password" /var/log/secure.1 2>/dev/null
                         command -v journalctl &>/dev/null && journalctl -u ssh -u sshd --no-pager 2>/dev/null | grep "Failed password"
-                    } | awk '{print $(NF-3)}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort | uniq -c | sort -nr | head -n 10 > /tmp/velox_attacks.tmp
+                    } | awk '{print $(NF-3)}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort | uniq -c | sort -nr | head -n 10 > /tmp/velkeep_attacks.tmp
                     
-                    TOTAL=$(awk '{sum+=$1} END{print sum+0}' /tmp/velox_attacks.tmp)
+                    TOTAL=$(awk '{sum+=$1} END{print sum+0}' /tmp/velkeep_attacks.tmp)
                     
-                    if [ ! -s /tmp/velox_attacks.tmp ]; then
+                    if [ ! -s /tmp/velkeep_attacks.tmp ]; then
                         echo -e "${green}🎉 全历史日志未查到任何爆破记录！${plain}"
                     else
                         echo -e "${yellow}累计爆破总次数: ${red}${TOTAL}${plain}"
                         echo -e "${yellow}-----------------------------${plain}"
                         echo -e "${yellow}次数   |   攻击者 IP${plain}"
-                        echo -e "${cyan}$(cat /tmp/velox_attacks.tmp)${plain}"
+                        echo -e "${cyan}$(cat /tmp/velkeep_attacks.tmp)${plain}"
                     fi
-                    rm -f /tmp/velox_attacks.tmp
+                    rm -f /tmp/velkeep_attacks.tmp
                     ;;
              3)
             read -p "✍️ 请输入新的 SSH 端口号 (1000-65535, 恢复 22, 输入 0 返回): " new_port
@@ -2519,7 +2519,7 @@ EOF_ALERT
                         echo -e "\n${red}❌ 致命拦截：当前密钥登录处于【关闭】状态！${plain}"
                         echo -e "${yellow}强制关闭密码将导致您物理失联，操作已被安全防线熔断！${plain}"
                    elif [[ "${pwd_auth,,}" == "no" ]]; then
-                        rm -f /etc/ssh/sshd_config.d/99-velox-sec.conf 2>/dev/null
+                        rm -f /etc/ssh/sshd_config.d/99-velkeep-sec.conf 2>/dev/null
                         sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/g' /etc/ssh/sshd_config
                         systemctl reload sshd 2>/dev/null || systemctl reload ssh 2>/dev/null
                         echo -e "\n${yellow}🔓 密码登录已【重新开启】！(防线已降级)${plain}"
@@ -2528,8 +2528,8 @@ EOF_ALERT
                         if [[ "${confirm_key,,}" == "y" ]]; then
                             sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/g' /etc/ssh/sshd_config
                             mkdir -p /etc/ssh/sshd_config.d 2>/dev/null
-                            echo -e "PasswordAuthentication no\nPubkeyAuthentication yes" > /etc/ssh/sshd_config.d/99-velox-sec.conf
-                            chmod 600 /etc/ssh/sshd_config.d/99-velox-sec.conf 2>/dev/null
+                            echo -e "PasswordAuthentication no\nPubkeyAuthentication yes" > /etc/ssh/sshd_config.d/99-velkeep-sec.conf
+                            chmod 600 /etc/ssh/sshd_config.d/99-velkeep-sec.conf 2>/dev/null
                             systemctl reload sshd 2>/dev/null || systemctl reload ssh 2>/dev/null
                             echo -e "\n${green}✅ 密码登录已【永久关闭】！(防线已锁死)${plain}"
                         fi
@@ -2577,8 +2577,8 @@ EOF_ALERT
                             sed -i 's/^#\?PubkeyAuthentication.*/PubkeyAuthentication yes/g' /etc/ssh/sshd_config
                                     
                             mkdir -p /etc/ssh/sshd_config.d 2>/dev/null
-                            echo -e "PasswordAuthentication no\nPubkeyAuthentication yes" > /etc/ssh/sshd_config.d/99-velox-sec.conf
-                            chmod 600 /etc/ssh/sshd_config.d/99-velox-sec.conf 2>/dev/null
+                            echo -e "PasswordAuthentication no\nPubkeyAuthentication yes" > /etc/ssh/sshd_config.d/99-velkeep-sec.conf
+                            chmod 600 /etc/ssh/sshd_config.d/99-velkeep-sec.conf 2>/dev/null
                                     
                             systemctl reload sshd 2>/dev/null || systemctl reload ssh 2>/dev/null
                             echo -e "\n${green}✅ 密码登录已彻底物理切断，防弹装甲部署完毕，防御力拉满！${plain}"
@@ -2604,8 +2604,8 @@ EOF_ALERT
                         sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/g' /etc/ssh/sshd_config
                                     
                         mkdir -p /etc/ssh/sshd_config.d 2>/dev/null
-                        echo -e "PasswordAuthentication no\nPubkeyAuthentication yes" > /etc/ssh/sshd_config.d/99-velox-sec.conf
-                        chmod 600 /etc/ssh/sshd_config.d/99-velox-sec.conf 2>/dev/null
+                        echo -e "PasswordAuthentication no\nPubkeyAuthentication yes" > /etc/ssh/sshd_config.d/99-velkeep-sec.conf
+                        chmod 600 /etc/ssh/sshd_config.d/99-velkeep-sec.conf 2>/dev/null
                                     
                         systemctl reload sshd 2>/dev/null || systemctl reload ssh 2>/dev/null
                         echo -e "${green}✅ 操作完成！已恢复【纯密钥防弹模式】，密码已锁死！${plain}"
@@ -2614,7 +2614,7 @@ EOF_ALERT
                         echo -e "${yellow}为防止物理失联，系统将强制为您【开启】密码登录通道作为逃生舱。${plain}"
                         read -p "👉 确定要关闭密钥登录吗？(y/n): " confirm_off_key
                         if [[ "$confirm_off_key" == "y" || "$confirm_off_key" == "Y" ]]; then
-                            rm -f /etc/ssh/sshd_config.d/99-velox-sec.conf 2>/dev/null
+                            rm -f /etc/ssh/sshd_config.d/99-velkeep-sec.conf 2>/dev/null
                             sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/g' /etc/ssh/sshd_config
                             sed -i 's/^#\?PubkeyAuthentication.*/PubkeyAuthentication no/g' /etc/ssh/sshd_config
                                         
@@ -2626,7 +2626,7 @@ EOF_ALERT
                     fi
                     ;;
                7)
-                    echo -e "\n${blue}--- 🚀 Velox 双核安全防御武器库 ---${plain}"
+                    echo -e "\n${blue}--- 🚀 Velkeep 双核安全防御武器库 ---${plain}"
                     echo -e "  ${cyan}1.${plain} 🟢 [极简特种兵] 部署纯 Bash 机枪塔 (0 内存消耗，专防 SSH)"
                     echo -e "  ${cyan}2.${plain} 🗑️ ${red}[极简特种兵] 拆除并物理粉碎 Bash 机枪塔${plain}"
                     echo -e "  ${purple}3.${plain} 🛡️ [工业正规军] 安装 Fail2Ban (全面防护，适度占内存)"
@@ -2639,7 +2639,7 @@ EOF_ALERT
                    if [ "$def_choice" == "1" ]; then
                         echo -e "\n${yellow}正在手搓 Bash 底层守护进程并注入 Systemd...${plain}"
                         
-                        cat << 'EOF_DEFENDER' > /usr/local/bin/velox-defender.sh
+                        cat << 'EOF_DEFENDER' > /usr/local/bin/velkeep-defender.sh
 #!/bin/bash
 if [ -f /var/log/auth.log ]; then LOG_CMD="tail -Fn0 /var/log/auth.log"
 elif [ -f /var/log/secure ]; then LOG_CMD="tail -Fn0 /var/log/secure"
@@ -2647,14 +2647,14 @@ else LOG_CMD="journalctl -u ssh -u sshd -fn0"; fi
 
 eval "$LOG_CMD" | awk '/Failed password/ {print $(NF-3)}' | while read IP; do
     if [ -n "$IP" ]; then
-        COUNT=$(grep -c "^$IP$" /tmp/velox_ip_counts.txt 2>/dev/null || echo 0)
+        COUNT=$(grep -c "^$IP$" /tmp/velkeep_ip_counts.txt 2>/dev/null || echo 0)
         if [ "$COUNT" -ge 4 ]; then
             # 👇 智能双栈雷达：判断是否包含冒号
             if [[ "$IP" =~ ":" ]]; then FW_CMD="ip6tables"; else FW_CMD="iptables"; fi
             
             if ! $FW_CMD -C INPUT -s "$IP" -j DROP &>/dev/null; then 
                 $FW_CMD -I INPUT -s "$IP" -j DROP
-                echo "$(date +'%Y-%m-%d %H:%M:%S') - 💥 击毙爆破 IP: $IP" >> /var/log/velox-defender.log
+                echo "$(date +'%Y-%m-%d %H:%M:%S') - 💥 击毙爆破 IP: $IP" >> /var/log/velkeep-defender.log
                 
                 # 👇 注入全平台兼容的物理刻录装甲 (防止重启后黑客越狱)
                 if command -v netfilter-persistent >/dev/null 2>&1; then
@@ -2667,34 +2667,34 @@ eval "$LOG_CMD" | awk '/Failed password/ {print $(NF-3)}' | while read IP; do
                     [ -d /etc/iptables ] && iptables-save > /etc/iptables/iptables.rules 2>/dev/null
                 fi
             fi
-            sed -i "/^$IP$/d" /tmp/velox_ip_counts.txt 2>/dev/null
+            sed -i "/^$IP$/d" /tmp/velkeep_ip_counts.txt 2>/dev/null
         else 
-            echo "$IP" >> /tmp/velox_ip_counts.txt
+            echo "$IP" >> /tmp/velkeep_ip_counts.txt
         fi
     fi
 done
 EOF_DEFENDER
-                        chmod +x /usr/local/bin/velox-defender.sh
+                        chmod +x /usr/local/bin/velkeep-defender.sh
                         
-                        cat << 'EOF_SVC' > /etc/systemd/system/velox-defender.service
+                        cat << 'EOF_SVC' > /etc/systemd/system/velkeep-defender.service
 [Unit]
-Description=Velox SSH Defender Auto-Ban Daemon
+Description=Velkeep SSH Defender Auto-Ban Daemon
 After=network.target
 
 [Service]
-ExecStart=/usr/local/bin/velox-defender.sh
+ExecStart=/usr/local/bin/velkeep-defender.sh
 Restart=always
 RestartSec=3
 
 [Install]
 WantedBy=multi-user.target
 EOF_SVC
-                        systemctl daemon-reload; systemctl enable --now velox-defender >/dev/null 2>&1
+                        systemctl daemon-reload; systemctl enable --now velkeep-defender >/dev/null 2>&1
                         echo -e "${green}✅ Bash 机枪塔已部署！连续输错 5 次密码的 IP 将被物理击毙！${plain}"
                         
                     elif [ "$def_choice" == "2" ]; then
-                        systemctl disable --now velox-defender >/dev/null 2>&1
-                        rm -f /usr/local/bin/velox-defender.sh /etc/systemd/system/velox-defender.service /tmp/velox_ip_counts.txt /var/log/velox-defender.log
+                        systemctl disable --now velkeep-defender >/dev/null 2>&1
+                        rm -f /usr/local/bin/velkeep-defender.sh /etc/systemd/system/velkeep-defender.service /tmp/velkeep_ip_counts.txt /var/log/velkeep-defender.log
                         systemctl daemon-reload
                         echo -e "${green}✅ Bash 机枪塔已彻底拆除！${plain}"
                         
@@ -2734,9 +2734,9 @@ EOF_F2B
                         echo -e "${green}✅ Fail2Ban 已彻底抹除！${plain}"
                         
                     elif [ "$def_choice" == "5" ]; then
-                        if systemctl is-active --quiet velox-defender 2>/dev/null; then
+                        if systemctl is-active --quiet velkeep-defender 2>/dev/null; then
                             echo -e "\n${cyan}--- 🎖️ Bash 机枪塔战果统计 (最新 15 条) ---${plain}"
-                            [ -f "/var/log/velox-defender.log" ] && tail -n 15 /var/log/velox-defender.log || echo "暂无击毙记录！"
+                            [ -f "/var/log/velkeep-defender.log" ] && tail -n 15 /var/log/velkeep-defender.log || echo "暂无击毙记录！"
                         elif systemctl is-active --quiet fail2ban 2>/dev/null; then
                             echo -e "\n${purple}--- 🎖️ Fail2Ban 拦截战果 ---${plain}"
                             fail2ban-client status sshd
@@ -2779,7 +2779,7 @@ EOF_F2B
        20)
         while true; do
             clear
-            echo -e "\n${blue}=== ⏱️ Velox 高级定时任务与时空调度中心 ===${plain}"
+            echo -e "\n${blue}=== ⏱️ Velkeep 高级定时任务与时空调度中心 ===${plain}"
             echo -e "${yellow}说明：设置后系统会在指定时间自动干活。再次设置将智能覆盖旧任务，绝不重叠。${plain}"
             timedatectl set-timezone Asia/Shanghai
             echo -e "当前系统已强制锚定北京时间：${green}$(date +"%Y-%m-%d %H:%M:%S")${plain}\n"
@@ -2940,8 +2940,8 @@ EOF_F2B
                         echo -e "\n${blue}=== ⏰ 证书到期 TG 预警管理 ===${plain}"
                         
                         # 显示凭证（打码）
-                        if [ -f "/etc/velox_tg.conf" ]; then
-                            source /etc/velox_tg.conf 2>/dev/null
+                        if [ -f "/etc/velkeep_tg.conf" ]; then
+                            source /etc/velkeep_tg.conf 2>/dev/null
                             if [ -n "$GLOBAL_TG_TOKEN" ]; then
                                 MASKED_TOKEN="${GLOBAL_TG_TOKEN:0:8}********${GLOBAL_TG_TOKEN: -4}"
                                 MASKED_CHAT="${GLOBAL_TG_CHATID:0:3}****${GLOBAL_TG_CHATID: -2}"
@@ -2954,7 +2954,7 @@ EOF_F2B
                             echo -e "${yellow}未配置全局 TG 凭证${plain}"
                         fi
 
-                        if crontab -l 2>/dev/null | grep -q "velox_cert_alert.sh"; then
+                        if crontab -l 2>/dev/null | grep -q "velkeep_cert_alert.sh"; then
                             echo -e "探针状态  : ${green}已部署 ✅（每天 03:00 检查）${plain}"
                         else
                             echo -e "探针状态  : ${yellow}未部署 ⚠️${plain}"
@@ -2972,9 +2972,9 @@ EOF_F2B
                                 if [ -z "$GLOBAL_TG_TOKEN" ] || [ -z "$GLOBAL_TG_CHATID" ]; then
                                     echo -e "${red}❌ 请先去 14 号配置 TG 凭证${plain}"
                                 else
-                                    cat << 'EOF_CERT' > /usr/local/bin/velox_cert_alert.sh
+                                    cat << 'EOF_CERT' > /usr/local/bin/velkeep_cert_alert.sh
 #!/bin/bash
-source /etc/velox_tg.conf 2>/dev/null
+source /etc/velkeep_tg.conf 2>/dev/null
 [ -z "$GLOBAL_TG_TOKEN" ] || [ -z "$GLOBAL_TG_CHATID" ] && exit 0
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 export TZ="Asia/Shanghai"
@@ -3003,7 +3003,7 @@ while read -r line; do
     fi
 done < <("$ACME_BIN" --list 2>/dev/null | tail -n +2)
 [ -z "$ALERT_MSG" ] && exit 0
-MSG="🚨 <b>[Velox Acme 域名证书到期预警]</b>
+MSG="🚨 <b>[Velkeep Acme 域名证书到期预警]</b>
 主机: <code>$(hostname)</code>
 时间: $(date +'%Y-%m-%d %H:%M:%S')
 --------------------------------------
@@ -3014,9 +3014,9 @@ ${ALERT_MSG}
 curl -s -m 8 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" \
     -d "chat_id=${GLOBAL_TG_CHATID}" -d "parse_mode=HTML" --data-urlencode "text=$MSG" >/dev/null 2>&1
 EOF_CERT
-                                    chmod +x /usr/local/bin/velox_cert_alert.sh
-                                    crontab -l 2>/dev/null | grep -v "velox_cert_alert.sh" | crontab -
-                                    (crontab -l 2>/dev/null; echo "0 3 * * * /usr/local/bin/velox_cert_alert.sh") | crontab -
+                                    chmod +x /usr/local/bin/velkeep_cert_alert.sh
+                                    crontab -l 2>/dev/null | grep -v "velkeep_cert_alert.sh" | crontab -
+                                    (crontab -l 2>/dev/null; echo "0 3 * * * /usr/local/bin/velkeep_cert_alert.sh") | crontab -
                                     echo -e "${green}✅ 已部署，每天 03:00 自动检查${plain}"
                                 fi
                                 read -p "按回车继续..."
@@ -3025,7 +3025,7 @@ EOF_CERT
                                 if [ -z "$GLOBAL_TG_TOKEN" ] || [ -z "$GLOBAL_TG_CHATID" ]; then
                                     echo -e "${red}❌ 未配置 TG 凭证${plain}"
                                 else
-                                    TEST_MSG="🟢 <b>[Velox Acme域名证书预警测试]</b>
+                                    TEST_MSG="🟢 <b>[Velkeep Acme域名证书预警测试]</b>
 主机: <code>$(hostname)</code>
 时间: $(date +'%Y-%m-%d %H:%M:%S')
 --------------------------------------
@@ -3041,8 +3041,8 @@ EOF_CERT
                             3)
                                 read -p "⚠️ 确认卸载证书预警探针？(y/n): " conf
                                 if [[ "${conf,,}" == "y" ]]; then
-                                    rm -f /usr/local/bin/velox_cert_alert.sh
-                                    crontab -l 2>/dev/null | grep -v "velox_cert_alert.sh" | crontab -
+                                    rm -f /usr/local/bin/velkeep_cert_alert.sh
+                                    crontab -l 2>/dev/null | grep -v "velkeep_cert_alert.sh" | crontab -
                                     echo -e "${green}✅ 已卸载${plain}"
                                 else
                                     echo -e "${yellow}已取消${plain}"
@@ -3096,7 +3096,7 @@ EOF_CERT
                     fi
 
                     # ================= 2. 代理核心与面板数据 =================
-                    CORE_DIRS="/etc/velox_vne /etc/x-ui /etc/s-box /etc/sing-box /usr/local/etc/xray /etc/velox /usr/local/etc/velox /etc/vne /usr/local/etc/vne /root/agsbx"
+                    CORE_DIRS="/etc/velkeep_vne /etc/x-ui /etc/s-box /etc/sing-box /usr/local/etc/xray /etc/velkeep /usr/local/etc/velkeep /etc/vne /usr/local/etc/vne /root/agsbx"
                     CORE_FOUND=""
                     for dir in $CORE_DIRS; do [ -e "$dir" ] && CORE_FOUND="$CORE_FOUND $dir"; done
                     
@@ -3130,11 +3130,11 @@ EOF_CERT
                     fi
 
                     # ================= 4. 全局 TG 报警配置 =================
-                    if [ -f "/etc/velox_tg.conf" ]; then
+                    if [ -f "/etc/velkeep_tg.conf" ]; then
                         echo -e "📡 雷达锁定: ${yellow}发现 [全局 Telegram 机器人凭证]${plain}"
                         read -p "👉 是否打包此凭证？(y/n) [回车默认 y]: " pack_tg
                         if [[ "${pack_tg,,}" != "n" ]]; then
-                            BACKUP_LIST="$BACKUP_LIST /etc/velox_tg.conf"
+                            BACKUP_LIST="$BACKUP_LIST /etc/velkeep_tg.conf"
                             echo -e "✅ [TG 报警凭证] 已装载入克隆舱！\n"
                             has_data=1
                         else
@@ -3181,22 +3181,22 @@ EOF_CERT
                     if [ "$has_data" -eq 1 ]; then
                         echo -e "\n${cyan}⏳ 正在对所选模块进行高强度压缩加密 (强行保留绝对路径与权限)...${plain}"
                         
-                        tar --exclude=/root/Velox_Assets_Backup.tar.gz -czpPf /root/Velox_Assets_Backup.tar.gz $BACKUP_LIST >/dev/null 2>&1
+                        tar --exclude=/root/Velkeep_Assets_Backup.tar.gz -czpPf /root/Velkeep_Assets_Backup.tar.gz $BACKUP_LIST >/dev/null 2>&1
                         # 👇 强行注入防弹装甲，除了 root 之外，任何人连这个包裹的边都别想碰！
-                        chmod 600 /root/Velox_Assets_Backup.tar.gz 2>/dev/null
+                        chmod 600 /root/Velkeep_Assets_Backup.tar.gz 2>/dev/null
                         
                         SSH_PORT=$(grep -iE "^Port " /etc/ssh/sshd_config | awk '{print $2}')
                         [ -z "$SSH_PORT" ] && SSH_PORT="22"
 
                         echo -e "\n${green}🎉 模块化资产克隆打包完毕！您的定制备份文件已生成：${plain}"
-                        echo -e "${cyan}📂 文件绝对路径：/root/Velox_Assets_Backup.tar.gz${plain}"
+                        echo -e "${cyan}📂 文件绝对路径：/root/Velkeep_Assets_Backup.tar.gz${plain}"
                         
                         # ================= 👇 TG 云端容灾附加选项 👇 =================
                         echo -e "\n${purple}☁️ 【可选附加项：TG 云端容灾备份】${plain}"
                         read -p "👉 是否顺便将此备份包推送至您的 Telegram 机器人保管？(y/n) [直接回车跳过]: " send_tg
                         if [[ "${send_tg,,}" == "y" ]]; then
                             (
-                                SHARED_TG_CONF="/etc/velox_tg.conf" 
+                                SHARED_TG_CONF="/etc/velkeep_tg.conf" 
                                 if [ -f "$SHARED_TG_CONF" ]; then source "$SHARED_TG_CONF"; fi
                                 
                                 if [ -z "$GLOBAL_TG_TOKEN" ] || [ -z "$GLOBAL_TG_CHATID" ]; then
@@ -3222,10 +3222,10 @@ EOF_CERT
                                         echo -e "${cyan}⏳ 正在对核心包裹施加 AES-256-CBC 军工级加密...${plain}"
                                         
                                         # 直接通过 openssl 加密本地已经打包好的 tar 包，生成防谍包 .enc
-                                        openssl enc -aes-256-cbc -salt -pbkdf2 -pass pass:"$backup_pwd" -in /root/Velox_Assets_Backup.tar.gz -out /root/Velox_Assets_Backup.tar.gz.enc
+                                        openssl enc -aes-256-cbc -salt -pbkdf2 -pass pass:"$backup_pwd" -in /root/Velkeep_Assets_Backup.tar.gz -out /root/Velkeep_Assets_Backup.tar.gz.enc
                                         
                                         # 极客排版：时间单独一行，警告单独一行
-                                        CAPTION="🔐 <b>[Velox 军工级加密灾备]</b>
+                                        CAPTION="🔐 <b>[Velkeep 军工级加密灾备]</b>
 主机: <code>$(hostname)</code>
 时间: <code>$(date +'%Y-%m-%d %H:%M')</code>
 --------------------------------------
@@ -3233,7 +3233,7 @@ EOF_CERT
 
                                         echo -e "${cyan}🚀 正在将【加密防谍包】推送到 Telegram... (若文件较大需等待几秒)${plain}"
                                         TG_RESP=$(curl -s -F "chat_id=$GLOBAL_TG_CHATID" \
-                                            -F "document=@/root/Velox_Assets_Backup.tar.gz.enc" \
+                                            -F "document=@/root/Velkeep_Assets_Backup.tar.gz.enc" \
                                             -F "caption=$CAPTION" \
                                             -F "parse_mode=HTML" \
                                             "https://api.telegram.org/bot$GLOBAL_TG_TOKEN/sendDocument")
@@ -3241,12 +3241,12 @@ EOF_CERT
                                         if echo "$TG_RESP" | grep -q '"ok":true'; then
                                             echo -e "${green}✅ 云端加密推送成功！请前往 Telegram 您的 Bot 对话框查收。${plain}"
                                             # 💥 最终绝杀：确认 TG 收到后，物理粉碎加密副本 AND 原始明文备份包！
-                                            rm -f /root/Velox_Assets_Backup.tar.gz.enc /root/Velox_Assets_Backup.tar.gz
+                                            rm -f /root/Velkeep_Assets_Backup.tar.gz.enc /root/Velkeep_Assets_Backup.tar.gz
                                             echo -e "${yellow}🧹 母舰已执行焦土清理，本地资产及临时加密包已彻底销毁！${plain}"
                                         else
                                             echo -e "${red}❌ 推送失败！可能是 Token/ID 错误，或网络无法连通 TG API。${plain}"
                                             echo -e "${yellow}🧹 仅销毁临时加密包，保留本地原始包裹以防万一。${plain}"
-                                            rm -f /root/Velox_Assets_Backup.tar.gz.enc
+                                            rm -f /root/Velkeep_Assets_Backup.tar.gz.enc
                                         fi
                                     fi
                                 fi
@@ -3260,7 +3260,7 @@ EOF_CERT
                         echo -e "  1. 新机器必须先预装：${green}apt update && apt install nginx lrzsz -y && rm -f /etc/nginx/sites-enabled/default${plain}"
                         echo -e "  2. 上传备份包推荐方式："
                         echo -e "     ${cyan}# Windows PowerShell / CMD（最稳）：${plain}"
-                        echo -e "     scp -P 端口 Velox_Assets_Backup.tar.gz.enc root@新IP:/root/"
+                        echo -e "     scp -P 端口 Velkeep_Assets_Backup.tar.gz.enc root@新IP:/root/"
                         echo -e "     ${cyan}# 支持 ZMODEM 的客户端（MobaXterm等）可先执行 rz -y 再拖拽${plain}"
                         echo -e "  3. 解压后务必检查端口是否一致："
                         echo -e "     ${cyan}grep listen /etc/nginx/conf.d/stealth.conf${plain}"
@@ -3274,47 +3274,47 @@ EOF_CERT
                         echo -e "--------------------------------------------------------"
                         
                         # 📡 智能感知雷达：判断原包是否已被焦土化
-                        if [ -f "/root/Velox_Assets_Backup.tar.gz" ]; then
+                        if [ -f "/root/Velkeep_Assets_Backup.tar.gz" ]; then
                             echo -e "${cyan}👉 方案 A：使用图形化 SSH 软件 (如 WindTerm / FinalShell)${plain}"
-                            echo -e "  1. 下载 /root/Velox_Assets_Backup.tar.gz 到本地电脑。"
+                            echo -e "  1. 下载 /root/Velkeep_Assets_Backup.tar.gz 到本地电脑。"
                             echo -e "  2. 登录【新机器】，执行 ${green}apt update && apt install lrzsz -y${plain} 为新机焊上空投装甲。"
                             echo -e "  3. 直接将该包拖拽上传到新机器的 SSH 终端窗口内，等待进度条完成。\n"
                             
                             echo -e "${cyan}👉 方案 B：使用纯命令行工具 (CMD / PowerShell / Mac终端)${plain}"
                             echo -e "  📥 【第一步：下载到本地电脑】打开本地新终端，复制执行 (请修改旧IP)："
-                            echo -e "   - [Windows 用户]: scp -P $SSH_PORT root@旧VPS的IP:/root/Velox_Assets_Backup.tar.gz D:/"
-                            echo -e "   - [Mac/Linux 用户]: scp -P $SSH_PORT root@旧VPS的IP:/root/Velox_Assets_Backup.tar.gz ~/Desktop/"
+                            echo -e "   - [Windows 用户]: scp -P $SSH_PORT root@旧VPS的IP:/root/Velkeep_Assets_Backup.tar.gz D:/"
+                            echo -e "   - [Mac/Linux 用户]: scp -P $SSH_PORT root@旧VPS的IP:/root/Velkeep_Assets_Backup.tar.gz ~/Desktop/"
                             echo -e ""
                             echo -e "  📤 【第二步：上传至新机器】(请修改新IP及端口)："
-                            echo -e "   - [Windows 用户]: scp -P 22 D:/Velox_Assets_Backup.tar.gz root@新VPS的IP:/root/"
-                            echo -e "   - [Mac/Linux 用户]: scp -P 22 ~/Desktop/Velox_Assets_Backup.tar.gz root@新VPS的IP:/root/"
+                            echo -e "   - [Windows 用户]: scp -P 22 D:/Velkeep_Assets_Backup.tar.gz root@新VPS的IP:/root/"
+                            echo -e "   - [Mac/Linux 用户]: scp -P 22 ~/Desktop/Velkeep_Assets_Backup.tar.gz root@新VPS的IP:/root/"
                             echo -e ""
                         else
                             echo -e "${cyan}👉 专属链路：从 Telegram 云端恢复 (因母舰已执行焦土清理)${plain}"
-                            echo -e "  1. 从 Telegram 机器人处将【Velox_Assets_Backup.tar.gz.enc】下载到本地电脑。"
+                            echo -e "  1. 从 Telegram 机器人处将【Velkeep_Assets_Backup.tar.gz.enc】下载到本地电脑。"
                             echo -e "  2. 登录【新机器】，在 SSH 终端内执行下行指令，为新机强行焊上空投装甲："
                             echo -e "     ${green}apt update && apt install lrzsz -y${plain}"
                             echo -e "  3. 将 .enc 加密包直接拖入新机器 SSH 终端窗口，自动完成上传。"
                             echo -e "  4. 在新机器终端执行物理脱壳解密 (需输入您设置的密文钥匙)："
-                            echo -e "     ${green}cd /root && openssl enc -d -aes-256-cbc -pbkdf2 -in Velox_Assets_Backup.tar.gz.enc -out Velox_Assets_Backup.tar.gz${plain}\n"
+                            echo -e "     ${green}cd /root && openssl enc -d -aes-256-cbc -pbkdf2 -in Velkeep_Assets_Backup.tar.gz.enc -out Velkeep_Assets_Backup.tar.gz${plain}\n"
                         fi
 
                         echo -e "${purple}🔥 【终极恢复长指令】 (确保新机 /root 下存在 .tar.gz 原包后执行，执行后自动销毁包裹)：${plain}"
-                        echo -e "  ${cyan}cd / && tar -xzpPf /root/Velox_Assets_Backup.tar.gz && crontab /root/crontab_backup.txt 2>/dev/null; systemctl restart nginx vx-core sing-box xray x-ui cloudflared velox-argo 2>/dev/null; rm -f /root/Velox_Assets_Backup.tar.gz /root/Velox_Assets_Backup.tar.gz.enc /root/crontab_backup.txt; echo -e \"\\n✅ 资产覆盖恢复成功，且本地包裹已无痕物理销毁！节点、证书与 TG 防线已满血复活！\"${plain}"
+                        echo -e "  ${cyan}cd / && tar -xzpPf /root/Velkeep_Assets_Backup.tar.gz && crontab /root/crontab_backup.txt 2>/dev/null; systemctl restart nginx vx-core sing-box xray x-ui cloudflared velkeep-argo 2>/dev/null; rm -f /root/Velkeep_Assets_Backup.tar.gz /root/Velkeep_Assets_Backup.tar.gz.enc /root/crontab_backup.txt; echo -e \"\\n✅ 资产覆盖恢复成功，且本地包裹已无痕物理销毁！节点、证书与 TG 防线已满血复活！\"${plain}"
                     else
                         echo -e "\n${red}❌ 未提取到任何资产，打包已取消。${plain}"
                     fi
                     ;;
                 2)
                     echo -e "\n${blue}--- 🤝 组建星际舰队：打通免密互信 ---${plain}"
-                    echo -e "💡 原理：本机将生成 Velox 专属独立密钥，并塞入目标机器。不影响原有的 SSH 配置！"
+                    echo -e "💡 原理：本机将生成 Velkeep 专属独立密钥，并塞入目标机器。不影响原有的 SSH 配置！"
                     
-                    if [ ! -f ~/.ssh/velox_fleet_rsa ]; then
-                        echo -e "${yellow}正在为母舰生成专属指挥官兵符 (velox_fleet_rsa)...${plain}"
-                        ssh-keygen -t rsa -b 4096 -N "" -f ~/.ssh/velox_fleet_rsa >/dev/null 2>&1
+                    if [ ! -f ~/.ssh/velkeep_fleet_rsa ]; then
+                        echo -e "${yellow}正在为母舰生成专属指挥官兵符 (velkeep_fleet_rsa)...${plain}"
+                        ssh-keygen -t rsa -b 4096 -N "" -f ~/.ssh/velkeep_fleet_rsa >/dev/null 2>&1
                         # 👇 极客补枪：锁死父目录与专属私钥！
                         chmod 700 ~/.ssh 2>/dev/null
-                        chmod 600 ~/.ssh/velox_fleet_rsa ~/.ssh/velox_fleet_rsa.pub 2>/dev/null
+                        chmod 600 ~/.ssh/velkeep_fleet_rsa ~/.ssh/velkeep_fleet_rsa.pub 2>/dev/null
                     fi
                     
                     read -p "👉 请输入目标僚机 IP 地址 (直接按回车取消): " target_ip
@@ -3324,11 +3324,11 @@ EOF_CERT
                         [ -z "$target_port" ] && target_port=22
                         
                         echo -e "\n${cyan}即将连接目标机器，如提示 (yes/no) 请输入 yes，随后输入目标机器 root 密码！${plain}"
-                        ssh-copy-id -i ~/.ssh/velox_fleet_rsa.pub -p "$target_port" "root@$target_ip"
+                        ssh-copy-id -i ~/.ssh/velkeep_fleet_rsa.pub -p "$target_port" "root@$target_ip"
                         
                         if [ $? -eq 0 ]; then
-                            echo "$target_ip:$target_port" >> /root/.velox_fleet_nodes.txt
-                            sort -u /root/.velox_fleet_nodes.txt -o /root/.velox_fleet_nodes.txt
+                            echo "$target_ip:$target_port" >> /root/.velkeep_fleet_nodes.txt
+                            sort -u /root/.velkeep_fleet_nodes.txt -o /root/.velkeep_fleet_nodes.txt
                             echo -e "${green}✅ 互信打通成功！节点 [$target_ip] 已编入舰队序列！${plain}"
                         else
                             echo -e "${red}❌ 互信失败，请检查 IP、端口或密码是否正确。${plain}"
@@ -3336,12 +3336,12 @@ EOF_CERT
                     fi
                     ;;
                 3)
-                    if [ ! -s /root/.velox_fleet_nodes.txt ]; then
+                    if [ ! -s /root/.velkeep_fleet_nodes.txt ]; then
                         echo -e "\n${red}⚠️ 舰队空空如也！请先使用 [选项 2] 添加僚机！${plain}"
                     else
                         echo -e "\n${blue}--- 🚀 舰队出击：万机齐发 ---${plain}"
                         echo -e "当前已编入舰队的僚机列表："
-                        awk -F: '{print " - 🟢 IP: "$1" (端口: "$2")"}' /root/.velox_fleet_nodes.txt
+                        awk -F: '{print " - 🟢 IP: "$1" (端口: "$2")"}' /root/.velkeep_fleet_nodes.txt
                         echo -e "${cyan}--------------------------------------------------------${plain}"
                         echo -e "💡 你可以输入类似 ${yellow}apt update -y${plain} 或者 ${yellow}reboot${plain}"
                         read -p "👉 请输入指令 (直接回车取消): " fleet_cmd
@@ -3349,11 +3349,11 @@ EOF_CERT
                         
                         if [ -n "$fleet_cmd" ]; then
                             echo -e "\n${purple}📡 正在向全频段广播指令...${plain}"
-                            for node in $(cat /root/.velox_fleet_nodes.txt); do
+                            for node in $(cat /root/.velkeep_fleet_nodes.txt); do
                                 ip=$(echo "$node" | cut -d: -f1)
                                 port=$(echo "$node" | cut -d: -f2)
                                 echo -e "\n${yellow}[执行节点 -> $ip] 的回传报告：${plain}"
-                                ssh -i ~/.ssh/velox_fleet_rsa -o ConnectTimeout=10 -o StrictHostKeyChecking=no -p "$port" "root@$ip" "$fleet_cmd"
+                                ssh -i ~/.ssh/velkeep_fleet_rsa -o ConnectTimeout=10 -o StrictHostKeyChecking=no -p "$port" "root@$ip" "$fleet_cmd"
                             done
                             echo -e "\n${green}🎉 舰队指令群发完毕！${plain}"
                         fi
@@ -3361,9 +3361,9 @@ EOF_CERT
                     ;;
                 4)
                     echo -e "\n${blue}--- 🗑️ 解散舰队与痕迹清理 ---${plain}"
-                    read -p "⚠️ 此操作将删除本机的群发名单及 Velox 专属兵符，确认解散？(y/n): " confirm_disband
+                    read -p "⚠️ 此操作将删除本机的群发名单及 Velkeep 专属兵符，确认解散？(y/n): " confirm_disband
                     if [[ "${confirm_disband,,}" == "y" ]]; then
-                        rm -f /root/.velox_fleet_nodes.txt ~/.ssh/velox_fleet_rsa ~/.ssh/velox_fleet_rsa.pub
+                        rm -f /root/.velkeep_fleet_nodes.txt ~/.ssh/velkeep_fleet_rsa ~/.ssh/velkeep_fleet_rsa.pub
                         echo -e "${green}✅ 舰队名单与专属密钥已彻底粉碎，本机已恢复平民身份！${plain}"
                     else
                         echo -e "${yellow}操作已取消。${plain}"
@@ -3382,7 +3382,7 @@ EOF_CERT
 
      23)
         clear
-        echo -e "\n${blue}=== 🔍 VeloX 全域高维资产雷达与进程透视镜 ===${plain}"
+        echo -e "\n${blue}=== 🔍 Velkeep 全域高维资产雷达与进程透视镜 ===${plain}"
         echo -e "${yellow}正在启动内核级深空雷达，强行爆破系统进程与高价值数据藏匿点...${plain}\n"
 
         # ----------------- 第一维度：端口雷达 -----------------
@@ -3438,33 +3438,33 @@ EOF_CERT
         ;;
 
        i|I)
-            echo -e "\n${blue}=== 🔄 Velox OTA 云端平滑升级引擎 ===${plain}"
+            echo -e "\n${blue}=== 🔄 Velkeep OTA 云端平滑升级引擎 ===${plain}"
             echo -e "${yellow}📡 正在连接 Velo.x 星际指挥中心，请求拉取最新装甲...${plain}"
             
-            UPDATE_URL="https://raw.githubusercontent.com/VeloxSpace/Velox-VPS-Panel/main/install.sh?t=$RANDOM"
+            UPDATE_URL="https://raw.githubusercontent.com/VeloxSpace/velkeep/main/install.sh?t=$RANDOM"
             
-            if curl -fsSL --max-time 15 "$UPDATE_URL" -o /tmp/velox_update.sh && [[ -s /tmp/velox_update.sh ]] && grep -q "velox" /tmp/velox_update.sh; then
+            if curl -fsSL --max-time 15 "$UPDATE_URL" -o /tmp/velkeep_update.sh && [[ -s /tmp/velkeep_update.sh ]] && grep -q "velkeep" /tmp/velkeep_update.sh; then
                 echo -e "${cyan}📦 成功捕获最新版源文件，正在执行热重载...${plain}"
                 
                 # 🛡️ 极客降维打击：强行剔除安装包末尾的自动拉起命令，防止面板无限套娃假死！
-                sed -i '/^velox[[:space:]]*$/d' /tmp/velox_update.sh
+                sed -i '/^velkeep[[:space:]]*$/d' /tmp/velkeep_update.sh
                 
-                # 执行新拉下来的安装包，静默覆写 /usr/local/bin/velox
-                bash /tmp/velox_update.sh
+                # 执行新拉下来的安装包，静默覆写 /usr/local/bin/velkeep
+                bash /tmp/velkeep_update.sh
                 
                 # 物理抹除临时文件
-                rm -f /tmp/velox_update.sh
+                rm -f /tmp/velkeep_update.sh
                 
                 echo -e "\n${green}🎉 OTA 升级满血完成！旧版核心已销毁。${plain}"
                 echo -e "${cyan}🚀 正在启动无缝热重载 (Hot Reloading)...${plain}"
                 sleep 1.5
                 
                 # 💥 核心魔法：使用 exec 直接夺舍当前 bash 进程拉起新面板，告别掉回命令行的恶心体验！
-                exec /usr/local/bin/velox
+                exec /usr/local/bin/velkeep
             else
                 echo -e "\n${red}❌ 信号丢失！无法连接到云端指挥中心，或文件校验失败！${plain}"
                 echo -e "${yellow}请检查服务器网络，或确认您的 GitHub Raw 直链是否有效。${plain}"
-                rm -f /tmp/velox_update.sh
+                rm -f /tmp/velkeep_update.sh
                 read -p "👉 按【回车键】返回主菜单..."
             fi
             ;;
@@ -3473,7 +3473,7 @@ EOF_CERT
             echo -e "\n${red}=======================================================${plain}"
             echo -e "${red}                ⚠️ 终极卸载与物理粉碎程序                ${plain}"
             echo -e "${red}=======================================================${plain}"
-            echo -e "${yellow}💡 提示：此操作为【焦土化卸载】，将彻底拔除 Velox 面板、底层监控及所有定时任务。${plain}"
+            echo -e "${yellow}💡 提示：此操作为【焦土化卸载】，将彻底拔除 Velkeep 面板、底层监控及所有定时任务。${plain}"
             echo -e "${green}🛡️ 定心丸：您的代理核心(Sing-box/Xray/Mihomo)、伪装网页(Nginx)及穿透隧道【绝对安全】，本次仅焦土化卸载面板及监控！${plain}\n"
             
             read -p "👉 确定要彻底卸载本面板并【焦土化抹除】监控数据吗？(y/n): " confirm_uninstall
@@ -3482,24 +3482,24 @@ EOF_CERT
 
                 # 1. 拆除核心面板与所有关联报警组件
                 echo -n "1. 正在清理面板本体、备份包裹与所有监控/报警脚本... "
-                rm -f /usr/local/bin/velox /root/velox.sh 2>/dev/null
+                rm -f /usr/local/bin/vk /usr/local/bin/velkeep /usr/local/bin/velox /root/velkeep.sh 2>/dev/null
                 rm -f /usr/local/bin/nexttrace /usr/bin/nexttrace 2>/dev/null
                 # 👇 极客补枪：清扫最新加入的游击队日志与进程记忆缓存
-                rm -f /tmp/velox_argo_guerilla.log /tmp/.velox_* 2>/dev/null
-                rm -f /root/Velox_Assets_Backup.tar.gz /root/Velox_Assets_Backup.tar.gz.enc /root/crontab_backup.txt 2>/dev/null
+                rm -f /tmp/velkeep_argo_guerilla.log /tmp/.velkeep_* 2>/dev/null
+                rm -f /root/Velkeep_Assets_Backup.tar.gz /root/Velkeep_Assets_Backup.tar.gz.enc /root/crontab_backup.txt 2>/dev/null
                 rm -f /usr/local/bin/ssh_tg_alert.sh /usr/local/bin/tg_boot_alert.sh
-                rm -f /usr/local/bin/velox_pulse_alert.sh /usr/local/bin/velox_watchdog.sh /tmp/*_dead.flag
+                rm -f /usr/local/bin/velkeep_pulse_alert.sh /usr/local/bin/velkeep_watchdog.sh /tmp/*_dead.flag
                 sed -i '/ssh_tg_alert.sh/d' /etc/profile /etc/bash.bashrc
                 systemctl disable --now tg_boot_alert.service >/dev/null 2>&1
                 rm -f /etc/systemd/system/tg_boot_alert.service
-                rm -rf /tmp/velox_status 2>/dev/null
+                rm -rf /tmp/velkeep_status 2>/dev/null
                 systemctl daemon-reload 
                 echo -e "[${green}已彻底抹除${plain}]"
 
                 # 1.5 拆除全局 TG 凭证与血洗所有定时任务
                 echo -n "1.5 正在清洗全局 TG 凭证与所有相关定时任务... "
-                rm -f /etc/velox_tg.conf /usr/local/bin/velox_traffic_alert.sh /usr/local/bin/velox_cert_alert.sh
-                crontab -l 2>/dev/null | grep -vE "velox_traffic_alert.sh|velox_pulse_alert.sh|velox_watchdog.sh|velox_cert_alert.sh|/sbin/reboot" | crontab -
+                rm -f /etc/velkeep_tg.conf /usr/local/bin/velkeep_traffic_alert.sh /usr/local/bin/velkeep_cert_alert.sh
+                crontab -l 2>/dev/null | grep -vE "velkeep_traffic_alert.sh|velkeep_pulse_alert.sh|velkeep_watchdog.sh|velkeep_cert_alert.sh|/sbin/reboot" | crontab -
                 echo -e "[${green}已彻底清洗${plain}]"
 
                 # 1.6 彻底拔除 vnstat 底层监控与历史流量数据库 (🚀 智改：调用全域卸载装甲)
@@ -3511,21 +3511,21 @@ EOF_CERT
 
                 # 2. 拆除 Bash 机枪塔
                 echo -n "2. 正在物理粉碎 Bash 防爆破机枪塔与击毙日志... "
-                systemctl disable --now velox-defender >/dev/null 2>&1
-                rm -f /usr/local/bin/velox-defender.sh /etc/systemd/system/velox-defender.service
-                rm -f /tmp/velox_ip_counts.txt /var/log/velox-defender.log
+                systemctl disable --now velkeep-defender >/dev/null 2>&1
+                rm -f /usr/local/bin/velkeep-defender.sh /etc/systemd/system/velkeep-defender.service
+                rm -f /tmp/velkeep_ip_counts.txt /var/log/velkeep-defender.log
                 systemctl daemon-reload
                 echo -e "[${green}已彻底抹除${plain}]"
 
                 # 3. 销毁星际舰队兵符
                 echo -n "3. 正在销毁星际舰队跨机互信兵符与点名册... "
-                rm -f /root/.velox_fleet_nodes.txt ~/.ssh/velox_fleet_rsa ~/.ssh/velox_fleet_rsa.pub
+                rm -f /root/.velkeep_fleet_nodes.txt ~/.ssh/velkeep_fleet_rsa ~/.ssh/velkeep_fleet_rsa.pub
                 echo -e "[${green}已彻底抹除${plain}]"
 
                # 4. 恢复网络底层默认参数
                echo -n "4. 正在抹除底层网络调优 (TCP/UDP/BBR) 并恢复出厂状态... "
-               # 🚀 降维打击：直接动用通配符，不管未来出了什么版，只要是 velox 开头的内核配置，一律物理粉碎！
-               rm -f /etc/sysctl.d/99-velox-*.conf /etc/modules-load.d/velox-*.conf 2>/dev/null
+               # 🚀 降维打击：直接动用通配符，不管未来出了什么版，只要是 velkeep 开头的内核配置，一律物理粉碎！
+               rm -f /etc/sysctl.d/99-velkeep-*.conf /etc/modules-load.d/velkeep-*.conf 2>/dev/null
         
                 sed -i '/rmem_max/d; /wmem_max/d; /tcp_rmem/d; /tcp_wmem/d; /udp_rmem_min/d; /udp_wmem_min/d; /default_qdisc/d; /tcp_congestion_control/d; /tcp_fastopen/d; /file-max/d; /ip_local_port_range/d' /etc/sysctl.conf
                 sysctl -w net.ipv4.tcp_congestion_control=cubic >/dev/null 2>&1
@@ -3568,14 +3568,14 @@ EOF_CERT
 
                 # 8. 终极逃生舱：SSH 防线降级询问
                 echo -n "8. 正在探测系统 SSH 防盗门状态... "
-                if grep -qi "^PasswordAuthentication no" /etc/ssh/sshd_config || [ -f /etc/ssh/sshd_config.d/99-velox-sec.conf ]; then
+                if grep -qi "^PasswordAuthentication no" /etc/ssh/sshd_config || [ -f /etc/ssh/sshd_config.d/99-velkeep-sec.conf ]; then
                     echo -e "[${yellow}雷达显示：密码登录已锁死${plain}]"
                     echo -e "\n${red}🚨 关键抉择：您当前的 VPS 已物理切断密码登录。${plain}"
                     echo -e "${yellow}如果您卸载面板后不慎丢失了本地私钥，将永远无法进入服务器！${plain}"
                     read -p "👉 是否需要为您【重新开启密码登录】作为安全逃生后路？(y/n): " restore_pwd
                     
                    if [[ "${restore_pwd,,}" == "y" ]]; then
-                        rm -f /etc/ssh/sshd_config.d/99-velox-sec.conf 2>/dev/null
+                        rm -f /etc/ssh/sshd_config.d/99-velkeep-sec.conf 2>/dev/null
                         sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/g' /etc/ssh/sshd_config
                         systemctl reload sshd 2>/dev/null || systemctl reload ssh 2>/dev/null
                         echo -e "${green}✅ 逃生舱已激活！SSH 密码登录已为您重新开启！${plain}"
@@ -3600,7 +3600,7 @@ EOF_CERT
                     fi
                 fi
 
-                echo -e "\n${green}🎉 卸载完毕！Velox 面板已事了拂衣去，历史监控数据已清零！${plain}"
+                echo -e "\n${green}🎉 卸载完毕！Velkeep 面板已事了拂衣去，历史监控数据已清零！${plain}"
                 echo -e "${purple}您的核心代理资产毫发无损，江湖再见！🚀${plain}\n"
                 exit
             else
@@ -3608,7 +3608,7 @@ EOF_CERT
                 sleep 1
             fi
             ;;
-      0)   echo -e "\n${green}祝 Velox 折腾愉快！${plain}\n"; exit ;;
+      0)   echo -e "\n${green}祝 Velkeep 折腾愉快！${plain}\n"; exit ;;
         *) echo -e "\n${red}❌ 输入错误，请重新输入！${plain}"; sleep 1 ;;
     esac
     
@@ -3620,6 +3620,102 @@ EOF_CERT
 done
 EOF
 
-chmod +x /usr/local/bin/velox
-echo -e "\033[1;32m✅ Velox V${LOCAL_VERSION} (全域兼容满血终极版) 部署完毕！请输入 velox 欣赏！\033[0m"
-velox
+# === velox -> velkeep 旧配置迁移 (幂等: 重复跑不重复生成、不覆盖已有新配置) ===
+# 旧名转新名时，账号名 VeloxSpace 和 @Velox95 保护不动
+_mig_rename() { sed -e 's/VeloxSpace/__VELKEEP_KEEP_SPACE__/g' -e 's/Velox95/__VELKEEP_KEEP_95__/g' -e 's/Velox/Velkeep/g' -e 's/velox/velkeep/g' -e 's/__VELKEEP_KEEP_SPACE__/VeloxSpace/g' -e 's/__VELKEEP_KEEP_95__/Velox95/g' "$1"; }
+if [ ! -f /etc/velkeep_tg.conf ] && [ -f /etc/velox_tg.conf ]; then
+    cp -a /etc/velox_tg.conf /etc/velkeep_tg.conf && chmod 600 /etc/velkeep_tg.conf
+    mv /etc/velox_tg.conf /etc/velox_tg.conf.bak
+    echo "✅ 已迁移旧 TG 配置 velox_tg.conf -> velkeep_tg.conf (旧文件备份 .bak)"
+fi
+# 通报脚本: 先按旧脚本生成新脚本 (原时间、流量上限等配置都在旧脚本/旧任务里，一并保留)，新脚本就位才删旧的
+_mig_cron=$(crontab -l 2>/dev/null)
+_mig_cron_changed=0
+for _mig_name in pulse_alert watchdog traffic_alert cert_alert; do
+    _mig_old="/usr/local/bin/velox_${_mig_name}.sh"
+    _mig_new="/usr/local/bin/velkeep_${_mig_name}.sh"
+    if [ -f "$_mig_old" ] && [ ! -f "$_mig_new" ]; then
+        if _mig_rename "$_mig_old" > "${_mig_new}.tmp" && mv "${_mig_new}.tmp" "$_mig_new"; then
+            chmod +x "$_mig_new"
+            echo "✅ 已迁移旧脚本 velox_${_mig_name}.sh -> velkeep_${_mig_name}.sh (配置保留)"
+        else
+            rm -f "${_mig_new}.tmp"
+            echo "⚠️ velox_${_mig_name}.sh 迁移失败，旧脚本和旧定时任务已保留未动"
+        fi
+    fi
+    if [ -f "$_mig_new" ] && printf '%s\n' "$_mig_cron" | grep -q "velox_${_mig_name}\.sh"; then
+        _mig_cron=$(printf '%s\n' "$_mig_cron" | sed "s/velox_${_mig_name}\\.sh/velkeep_${_mig_name}.sh/g")
+        _mig_cron_changed=1
+        echo "✅ 定时任务已改指 velkeep_${_mig_name}.sh (时间不变)"
+    fi
+    [ -f "$_mig_new" ] && rm -f "$_mig_old"
+    if printf '%s\n' "$_mig_cron" | grep -q "velkeep_${_mig_name}\.sh" && [ ! -f "$_mig_new" ]; then
+        echo "⚠️ 有定时任务指向 velkeep_${_mig_name}.sh 但脚本不存在，请在面板重新部署这一项"
+    fi
+done
+if [ "$_mig_cron_changed" = "1" ]; then
+    # 同一通报任务只留一条，防新旧两条重复通报
+    printf '%s\n' "$_mig_cron" | awk '{ if ($0 ~ /velkeep_(pulse_alert|watchdog|traffic_alert|cert_alert)\.sh/) { if (seen[$0]++) next } print }' | crontab -
+fi
+# SSH 登录告警 / 开机告警文件名没变，但里面写死了旧 TG 配置路径，改读新配置
+for _mig_f in ssh_tg_alert.sh tg_boot_alert.sh; do
+    if [ -f "/usr/local/bin/${_mig_f}" ] && grep -qE "velox_tg\.conf|velox-argo" "/usr/local/bin/${_mig_f}"; then
+        if _mig_rename "/usr/local/bin/${_mig_f}" > "/usr/local/bin/${_mig_f}.tmp" && mv "/usr/local/bin/${_mig_f}.tmp" "/usr/local/bin/${_mig_f}"; then
+            chmod +x "/usr/local/bin/${_mig_f}"
+            echo "✅ ${_mig_f} 已改读新 TG 配置 velkeep_tg.conf"
+        else
+            rm -f "/usr/local/bin/${_mig_f}.tmp"
+            echo "⚠️ ${_mig_f} 改读新配置失败，旧文件已保留未动"
+        fi
+    fi
+done
+# 舰队清单和密钥改名迁移 (同一把钥匙，子机上已授权的不用重装；旧文件留 .bak，和 TG 配置一个口径)
+if [ ! -f /root/.velkeep_fleet_nodes.txt ] && [ -f /root/.velox_fleet_nodes.txt ]; then
+    cp -a /root/.velox_fleet_nodes.txt /root/.velkeep_fleet_nodes.txt && mv /root/.velox_fleet_nodes.txt /root/.velox_fleet_nodes.txt.bak
+    echo "✅ 舰队清单已迁移 .velox_fleet_nodes.txt -> .velkeep_fleet_nodes.txt (旧文件备份 .bak)"
+elif [ -f /root/.velkeep_fleet_nodes.txt ] && [ -f /root/.velox_fleet_nodes.txt ]; then
+    echo "⚠️ 新旧舰队清单都在，新清单未覆盖，旧清单保留未动: /root/.velox_fleet_nodes.txt"
+fi
+if [ ! -f ~/.ssh/velkeep_fleet_rsa ] && [ -f ~/.ssh/velox_fleet_rsa ]; then
+    cp -a ~/.ssh/velox_fleet_rsa ~/.ssh/velkeep_fleet_rsa && chmod 600 ~/.ssh/velkeep_fleet_rsa && mv ~/.ssh/velox_fleet_rsa ~/.ssh/velox_fleet_rsa.bak && chmod 600 ~/.ssh/velox_fleet_rsa.bak
+    [ -f ~/.ssh/velox_fleet_rsa.pub ] && [ ! -f ~/.ssh/velkeep_fleet_rsa.pub ] && cp -a ~/.ssh/velox_fleet_rsa.pub ~/.ssh/velkeep_fleet_rsa.pub && mv ~/.ssh/velox_fleet_rsa.pub ~/.ssh/velox_fleet_rsa.pub.bak
+    echo "✅ 舰队密钥已迁移 velox_fleet_rsa -> velkeep_fleet_rsa (权限 600，旧文件备份 .bak)"
+elif [ -f ~/.ssh/velkeep_fleet_rsa ] && [ -f ~/.ssh/velox_fleet_rsa ]; then
+    echo "⚠️ 新旧舰队密钥都在，新密钥未覆盖，旧密钥保留未动: ~/.ssh/velox_fleet_rsa"
+fi
+# defender/argo 服务: 新服务真启动起来才删旧的，启动失败就恢复旧服务，绝不删了回不去
+for pair in "velox-defender velkeep-defender" "velox-argo velkeep-argo"; do
+    set -- $pair; old_svc="$1"; new_svc="$2"
+    if [ -f "/etc/systemd/system/${old_svc}.service" ]; then
+        if [ -f "/etc/systemd/system/${new_svc}.service" ]; then
+            echo "⚠️ 新服务 ${new_svc} 已存在，旧服务 ${old_svc} 保留未动，请手动确认后再清理旧的"
+        elif systemctl is-active --quiet "$old_svc" 2>/dev/null; then
+            _mig_rename "/etc/systemd/system/${old_svc}.service" > "/etc/systemd/system/${new_svc}.service"
+            [ -f "/usr/local/bin/${old_svc}.sh" ] && _mig_rename "/usr/local/bin/${old_svc}.sh" > "/usr/local/bin/${new_svc}.sh" && chmod +x "/usr/local/bin/${new_svc}.sh"
+            systemctl daemon-reload 2>/dev/null
+            systemctl disable --now "$old_svc" >/dev/null 2>&1
+            if systemctl enable --now "$new_svc" >/dev/null 2>&1 && sleep 1 && systemctl is-active --quiet "$new_svc" 2>/dev/null; then
+                rm -f "/etc/systemd/system/${old_svc}.service" "/usr/local/bin/${old_svc}.sh"
+                systemctl daemon-reload 2>/dev/null
+                echo "✅ 旧服务 ${old_svc} 已迁移为 ${new_svc} 并启动"
+            else
+                systemctl disable --now "$new_svc" >/dev/null 2>&1
+                rm -f "/etc/systemd/system/${new_svc}.service" "/usr/local/bin/${new_svc}.sh"
+                systemctl daemon-reload 2>/dev/null
+                systemctl enable --now "$old_svc" >/dev/null 2>&1
+                echo "⚠️ ${new_svc} 启动失败，已恢复并保留旧服务 ${old_svc}，没有删旧的"
+            fi
+        else
+            echo "⚠️ 发现旧服务 ${old_svc} (未运行)，已保留未动，如需启用请在面板重新部署"
+        fi
+    fi
+done
+unset _mig_cron _mig_cron_changed _mig_name _mig_old _mig_new _mig_f pair old_svc new_svc
+# === 迁移结束 ===
+
+chmod +x /usr/local/bin/vk
+ln -sf /usr/local/bin/vk /usr/local/bin/velkeep
+ln -sf /usr/local/bin/vk /usr/local/bin/velox
+echo -e "\033[1;32m✅ Velkeep V${LOCAL_VERSION} (全域兼容满血终极版) 部署完毕！请输入 vk 欣赏！\033[0m"
+
+vk

@@ -1,4 +1,4 @@
-# 🛰️ VeloX VPS Panel v6.2.11
+# 🛰️ Velkeep VPS Panel v6.2.12
 
 [![OS](https://img.shields.io/badge/OS-Ubuntu%20%7C%20Debian-orange.svg)]()
 [![Language](https://img.shields.io/badge/Language-Pure%20Bash-blue.svg)]()
@@ -36,16 +36,16 @@
 在纯净的 **Ubuntu / Debian** 系统终端中，执行以下指令即可一键安装：
 
 ```bash
-bash <(curl -sL https://raw.githubusercontent.com/VeloxSpace/Velox-VPS-Panel/main/install.sh)
+bash <(curl -sL https://raw.githubusercontent.com/VeloxSpace/velkeep/main/install.sh)
 ```
-> 💡 提示：安装完成后，随时在终端输入 `velox` 即可唤醒面板。
+> 💡 提示：安装完成后，随时在终端输入 `vk` 即可唤醒面板（`velkeep` 全名亦可）。
 
 ---
 
 ## 💥 纯净卸载
 
 当您不再需要本面板时，在主菜单按下 `U` 键即可触发纯净卸载程序。
-系统将自动清理面板本体、防御脚本、定时任务及环境变量。**卸载过程仅移除 VeloX 产生的相关文件，绝不触碰您原有的业务数据与私有配置。**
+系统将自动清理面板本体、防御脚本、定时任务及环境变量。**卸载过程仅移除 Velkeep 产生的相关文件，绝不触碰您原有的业务数据与私有配置。**
 
 ---
 
