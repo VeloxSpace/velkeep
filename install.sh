@@ -3447,7 +3447,7 @@ EOF_CERT
                 echo -e "${cyan}📦 成功捕获最新版源文件，正在执行热重载...${plain}"
                 
                 # 🛡️ 极客降维打击：强行剔除安装包末尾的自动拉起命令，防止面板无限套娃假死！
-                sed -i '/^velkeep[[:space:]]*$/d' /tmp/velkeep_update.sh
+                sed -i -e '/^vk[[:space:]]*$/d' -e '/^velox[[:space:]]*$/d' /tmp/velkeep_update.sh
                 
                 # 执行新拉下来的安装包，静默覆写 /usr/local/bin/velkeep
                 bash /tmp/velkeep_update.sh
@@ -3718,4 +3718,5 @@ ln -sf /usr/local/bin/vk /usr/local/bin/velkeep
 ln -sf /usr/local/bin/vk /usr/local/bin/velox
 echo -e "\033[1;32m✅ Velkeep V${LOCAL_VERSION} (全域兼容满血终极版) 部署完毕！请输入 vk 欣赏！\033[0m"
 
-vk
+# 末尾用 velox 拉起: 旧版面板升级时会删掉这一行防套娃, velox 是指向 vk 的兼容软链, 打开的是同一个新面板
+velox
