@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.14
-LOCAL_VERSION="6.2.14"
+# Velkeep 面板 V6.2.15
+LOCAL_VERSION="6.2.15"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：先 sudo -i，再重跑安装命令。"; exit 1; fi
 
 cat << 'EOF' > /usr/local/bin/vk
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.14"
+LOCAL_VERSION="6.2.15"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：先 sudo -i，再输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -3373,7 +3373,7 @@ EOF_CERT
             while read -r scan_line; do
                 scan_port=$(echo "$scan_line" | awk '{print $4}' | awk -F':' '{print $NF}')
                 scan_proc=$(echo "$scan_line" | grep -oP 'users:\(\("\K[^"]+')
-                [ -n "$scan_port" ] && scan_proc="${scan_proc:-未知}" && && scan_map["$scan_proc"]="${scan_map[$scan_proc]}$scan_port,"
+                [ -n "$scan_port" ] && scan_proc="${scan_proc:-未知}" && scan_map["$scan_proc"]="${scan_map[$scan_proc]}$scan_port,"
             done < <(ss -${scan_proto:0:1}lnp 2>/dev/null | tail -n +2)
             if [ ${#scan_map[@]} -gt 0 ]; then
                 scan_out=""
