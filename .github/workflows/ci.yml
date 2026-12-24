@@ -1,0 +1,26 @@
+# 持续集成：推送和拉取请求时自动检查
+name: 检查
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 语法检查
+        run: bash -n install.sh
+      - name: 静态检查（只报错误级）
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          shellcheck --severity=error install.sh
+      - name: 残留检查（私有路径与时区字样）
+        run: |
+          if grep -nE 'stealth_8x9q2z|sync_github|github_token|Asia/Shanghai|北京时间' install.sh README.md; then
+            echo "发现残留字样，检查失败"
+            exit 1
+          fi
+          echo "残留检查通过"
