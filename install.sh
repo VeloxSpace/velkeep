@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.13
-LOCAL_VERSION="6.2.13"
+# Velkeep 面板 V6.2.14
+LOCAL_VERSION="6.2.14"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：先 sudo -i，再重跑安装命令。"; exit 1; fi
 
 cat << 'EOF' > /usr/local/bin/vk
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.13"
+LOCAL_VERSION="6.2.14"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：先 sudo -i，再输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -126,6 +126,90 @@ fetch_script() {
 }
 # ====================================================
 
+
+# 恢复链接校验: 绝对链接指向本次恢复范围(如 /root/.acme.sh)放行,
+# 指向范围外敏感路径(/etc/passwd、.ssh等)拒绝; 相对链接解析后逃逸拒绝
+validate_backup_links() {
+    local tarball="$1" members roots="" exact="" m rest c1 c2 c3 rem rem2 root
+    members=$(tar -tzf "$tarball" 2>/dev/null) || return 1
+    while IFS= read -r m; do
+        [ -z "$m" ] && continue
+        case "$m" in /*) ;; *) m="/$m" ;; esac
+        case "$m" in */) ;; *) exact="${exact}
+${m}" ;; esac
+        rest="${m#/}"; c1="${rest%%/*}"; rem="${rest#*/}"
+        [ "$rem" = "$rest" ] && continue
+        c2="${rem%%/*}"; rem2="${rem#*/}"
+        # 深度: 文件至少3层或目录至少2层才构成恢复根, 防 /etc 这类大根放行
+        if [ "$rem2" = "$rem" ]; then
+            case "$m" in */) ;; *) continue ;; esac
+        fi
+        c3="${rem2%%/*}"
+        root=""
+        case "$c1" in
+            root|etc|opt|srv) root="/$c1/$c2" ;;
+            home) [ -n "$c3" ] && [ "$rem2" != "$rem" ] && root="/home/$c2/$c3" ;;
+            var) case "$c2" in www|lib) [ "$rem2" != "$rem" ] && root="/var/$c2/$c3" ;; *) root="/var/$c2" ;; esac ;;
+            usr) [ "$rem2" != "$rem" ] && root="/usr/$c2/$c3" ;;
+            *) root="/$c1/$c2" ;;
+        esac
+        [ -z "$root" ] && continue
+        case "
+${roots}
+" in *"
+${root}
+"*) ;; *) roots="${roots}
+${root}" ;; esac
+    done <<< "$members"
+    local line name target prefix resolved ok r part out
+    local -a parts
+    while IFS= read -r line; do
+        case "$line" in l*|h*) ;; *) continue ;; esac
+        if [[ "$line" == *" -> "* ]]; then
+            target="${line##* -> }"; prefix="${line% -> *}"
+        elif [[ "$line" == *" link to "* ]]; then
+            target="${line##* link to }"; prefix="${line% link to *}"
+        else
+            continue
+        fi
+        name=$(printf '%s' "$prefix" | awk '{$1=$2=$3=$4=$5=""; sub(/^ +/,""); print}')
+        case "$name" in /*) ;; *) name="/$name" ;; esac
+        if [[ "$target" == /* ]]; then
+            resolved="$target"
+        elif [[ "$line" == h* ]]; then
+            resolved="/$target"
+        else
+            resolved="$(dirname "$name")/$target"
+        fi
+        # 规范化 . 与 ..
+        out=""; IFS='/' read -ra parts <<< "$resolved"
+        for part in "${parts[@]}"; do
+            case "$part" in
+                ""|.) ;;
+                ..) out="${out%/*}" ;;
+                *) out="$out/$part" ;;
+            esac
+        done
+        resolved="${out:-/}"
+        case "$resolved" in
+            /etc/passwd|/etc/shadow|/etc/gshadow|/etc/sudoers|/etc/sudoers.d/*|*/.ssh|*/.ssh/*)
+                echo -e "${red}❌ 包里有指向敏感路径的链接: $name -> $target，拒绝解包，原包保留。${plain}"
+                return 1 ;;
+        esac
+        ok=0
+        while IFS= read -r r; do
+            [ -z "$r" ] && continue
+            case "$resolved" in "$r"|"$r"/*) ok=1; break ;; esac
+        done <<< "$roots"
+        if [ "$ok" -eq 0 ] && printf '%s\n' "$exact" | grep -qxF "$resolved"; then ok=1; fi
+        if [ "$ok" -eq 0 ]; then
+            echo -e "${red}❌ 包里有指向恢复范围外的链接: $name -> $target，拒绝解包，原包保留。${plain}"
+            return 1
+        fi
+    done < <(tar -tvzf "$tarball" 2>/dev/null)
+    return 0
+}
+
 # ================= 🚀 CLI 模式 =================
 if [ "$1" == "restore" ]; then
     echo -e "\n${blue}=== 🧳 Velkeep 恢复 ===${plain}"
@@ -166,8 +250,8 @@ if [ "$1" == "restore" ]; then
     if tar -tzf "$WORK_TAR" | grep -qE '(^|/)\.\.(/|$)'; then
         echo -e "${red}❌ 包里有 ../ 穿越路径，拒绝解包，原包保留。${plain}"; exit 1
     fi
-    if tar -tvzf "$WORK_TAR" | grep -E '^[lh]' | grep -qE ' -> (/|\.\./)| link to (/|\.\./)'; then
-        echo -e "${red}❌ 包里有指向包外的链接，拒绝解包，原包保留。${plain}"; exit 1
+    if ! validate_backup_links "$WORK_TAR"; then
+        rm -f "$WORK_TAR"; exit 1
     fi
     if tar -tzf "$WORK_TAR" 2>/dev/null | grep -qx '/root/.velkeep_filelist.txt'; then
         MANIFEST_TMP=$(mktemp /tmp/velkeep-filelist.XXXXXX)
@@ -435,7 +519,7 @@ echo -e "${cyan}=======================================================${plain}"
    
     # 五：备份/扫描
     echo -e "\n${blue}[ 五：备份/扫描 ]${plain}\n  ${yellow}20.${plain} ⏱️ ${yellow}定时任务 (自动重启/清理等)${plain}"
-    echo -e "  ${yellow}21.${plain} 🔐 ${yellow}Acme 证书 (查到期/强制续签)${plain}\n  ${yellow}22.${plain} 🧳 ${yellow}资产备份 (打包/子机群发/TG 保管)${plain}\n  ${yellow}23.${plain} 🔍 ${yellow}资产扫描 (端口/进程/大文件/隐藏进程)${plain}"
+    echo -e "  ${yellow}21.${plain} 🔐 ${yellow}Acme 证书 (查到期/强制续签)${plain}\n  ${yellow}22.${plain} 🧳 ${yellow}资产备份 (打包/子机群发/TG 保管)${plain}\n  ${yellow}23.${plain} 🔍 ${yellow}全机资产扫描 (端口/服务/文件/账号)${plain}"
     
     echo -e "${cyan}  ---------------------------------------------------${plain}\n  ${purple}i.${plain} 🔄 ${purple}在线升级${plain}\n  ${red}U.${plain} 🗑️  ${red}卸载面板${plain}\n  ${red}0.${plain} ❌ ${red}退出${plain}\n${cyan}=====================================================${plain}"
     
@@ -943,8 +1027,7 @@ echo -e "${cyan}=======================================================${plain}"
                 fi
 
                 if [ -n "$argo_token_live" ]; then
-                    masked_token="${argo_token_live:0:6}******[系统级打码]******${argo_token_live: -6}"
-                    echo -e " 🔗 链路模式 : ${purple}Token 模式 (固定隧道)${plain}\n 🔑 绑定凭证 : ${cyan}${masked_token}${plain} ${green}✅${plain}"
+                    echo -e " 🔗 链路模式 : ${purple}Token 模式 (固定隧道)${plain}\n 🔑 绑定凭证 : ${cyan}[已绑定]${plain} ${green}✅${plain}"
                 elif { [ -n "$ACTIVE_ARGO_SVC" ] && systemctl cat "$ACTIVE_ARGO_SVC" 2>/dev/null | grep -q -- '--token-file'; } \
                   || { [ -n "$NODE_ARGO_PIDS" ] && for _p in $NODE_ARGO_PIDS; do tr '\0' ' ' < /proc/$_p/cmdline 2>/dev/null; done | grep -q -- '--token-file'; }; then
                     echo -e " 🔗 链路模式 : ${purple}Token-File 模式 (固定隧道)${plain}\n 🔑 绑定凭证 : ${cyan}[外部凭证文件托管]${plain} ${green}✅${plain}"
@@ -1320,7 +1403,7 @@ EOF_BBR
         esac
 
         echo -e "\n${yellow}------------------------------------------${plain}"
-        read -p "👉 测试完毕！回车返回检测菜单..."
+        read -p "👉 测试完毕！回车返回检测菜单..." < /dev/tty
         done
         ;;
         
@@ -1515,10 +1598,13 @@ ${green}💡 说明：${plain}原生 IP 解锁较好；机房 IP 可能遇验证
                     WATCHDOG_STAT="${yellow}未部署 ⚠️${plain}"
                 fi
 
-                echo -e "  ${green}1.${plain} 🚀 部署/重置 [SSH 登录+开机] 报警 (当前: $ALERT_STAT)\n  ${cyan}2.${plain} 📊 部署/重置 [每日存活日报] (当前: $PULSE_STAT)\n  ${yellow}3.${plain} ⚡ 部署/重置 [核心秒级监控] (当前: $WATCHDOG_STAT)"
-                echo -e "  ${red}4.${plain} 🗑️ 卸载 SSH、开机、日报及监控防护\n  ${purple}5.${plain} ⚙️ 全局 TG 机器人凭证管理 (当前: $TG_CRED_STAT)\n      ${yellow}└─ 改/删全局 TG 凭证${plain}"
+                if [ -f "/usr/local/bin/tg_boot_alert.sh" ]; then BOOT_STAT="${green}已部署 ✅${plain}"; else BOOT_STAT="${yellow}未部署 ⚠️${plain}"; fi
+                echo -e "  TG凭证: $TG_CRED_STAT | SSH登录报警: $ALERT_STAT | 开机通知: $BOOT_STAT"
+                echo -e "  每日日报: $PULSE_STAT | 掉线监控: $WATCHDOG_STAT"
+                echo -e "  ${green}1.${plain} 🚀 部署/重置 [SSH 登录+开机] 报警\n  ${cyan}2.${plain} 📊 部署/重置 [每日存活日报]\n  ${yellow}3.${plain} ⚡ 部署/重置 [核心秒级监控]"
+                echo -e "  ${red}4.${plain} 🗑️ 卸载 SSH、开机、日报及监控防护\n  ${purple}5.${plain} ⚙️ 全局 TG 机器人凭证管理\n      ${yellow}└─ 改/删全局 TG 凭证${plain}\n  ${green}6.${plain} ✉️ 手动测试发送 (验证凭证与通道)"
                 echo -e "  ${cyan}0.${plain} 🔙 返回\n${cyan}----------------------------------------------------------------------${plain}"
-                read -p "👉 选 [0-5]: " tg_main_choice
+                read -p "👉 选 [0-6]: " tg_main_choice
 
                 case "$tg_main_choice" in
                     1)
@@ -1625,8 +1711,12 @@ Sir，你的服务器 <code>$(hostname)</code> 已重启并连网！
 🛡️ WARP 出站: $WARP_STAT
 ⏰ 台北时间: $(date +'%Y-%m-%d %H:%M:%S')"
 MAIN_IF=$(ip -4 route ls | grep default | grep -v tun | grep -v warp | grep -v wg | awk '{print $5}' | head -n 1)
-if [ -n "$MAIN_IF" ]; then curl --interface "$MAIN_IF" -s -m 5 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" --data-urlencode chat_id="${GLOBAL_TG_CHATID}" --data-urlencode text="$MSG" -d parse_mode="HTML" > /dev/null 2>&1
-else curl -s -m 5 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" --data-urlencode chat_id="${GLOBAL_TG_CHATID}" --data-urlencode text="$MSG" -d parse_mode="HTML" > /dev/null 2>&1; fi
+for _try in 1 2 3; do
+    if [ -n "$MAIN_IF" ]; then _resp=$(curl --interface "$MAIN_IF" -s -m 5 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" --data-urlencode chat_id="${GLOBAL_TG_CHATID}" --data-urlencode text="$MSG" -d parse_mode="HTML" 2>/dev/null)
+    else _resp=$(curl -s -m 5 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" --data-urlencode chat_id="${GLOBAL_TG_CHATID}" --data-urlencode text="$MSG" -d parse_mode="HTML" 2>/dev/null); fi
+    echo "$_resp" | grep -q '"ok":true' && break
+    [ "$_try" -lt 3 ] && sleep 10
+done
 EOF2
                         chmod +x /usr/local/bin/tg_boot_alert.sh
                         cat << EOF3 > /etc/systemd/system/tg_boot_alert.service
@@ -1840,9 +1930,7 @@ EOF_WATCH
                     5)
                         echo -e "\n${cyan}=== ⚙️ 全局 TG 机器人凭证管理 ===${plain}"
                         if [[ -n "$GLOBAL_TG_TOKEN" ]]; then
-                            MASKED_TOKEN="${GLOBAL_TG_TOKEN:0:8}********${GLOBAL_TG_TOKEN: -5}"
-                            MASKED_CHATID="${GLOBAL_TG_CHATID:0:3}****${GLOBAL_TG_CHATID: -2}"
-                            echo -e "当前绑定的 Token: ${green}${MASKED_TOKEN}${plain}\n当前绑定的 Chat ID: ${green}${MASKED_CHATID}${plain}"
+                            echo -e "全局 TG 凭证: ${green}已配置 ✅${plain} (全脚本通用，不显示内容)"
                         else
                             echo -e "${yellow}⚠️ 当前全局池为空。${plain}"
                         fi
@@ -1879,6 +1967,30 @@ EOF_WATCH
                                 systemctl daemon-reload
                                 ;;
                         esac
+                        read -p "👉 回车继续..."
+                        ;;
+                    6)
+                        if [ -z "$GLOBAL_TG_TOKEN" ] || [ -z "$GLOBAL_TG_CHATID" ]; then
+                            echo -e "\n${yellow}⚠️ 还没配 TG 凭证，先选 5 配置，配好再测。${plain}"
+                        else
+                            TEST_MSG="✉️ <b>[Velkeep 手动测试]</b>
+主机: <code>$(hostname)</code>
+台北时间: $(TZ="Asia/Taipei" date +'%Y-%m-%d %H:%M:%S')
+SSH登录报警: $([ -f /usr/local/bin/ssh_tg_alert.sh ] && echo 已部署 || echo 未部署)
+开机通知: $([ -f /usr/local/bin/tg_boot_alert.sh ] && echo 已部署 || echo 未部署)
+每日日报: $(crontab -l 2>/dev/null | grep -q velkeep_pulse_alert.sh && echo 已部署 || echo 未部署)
+掉线监控: $(crontab -l 2>/dev/null | grep -q velkeep_watchdog.sh && echo 已部署 || echo 未部署)"
+                            echo -e "\n${cyan}发送测试消息...${plain}"
+                            TEST_RESP=$(curl -s -m 10 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" --data-urlencode chat_id="${GLOBAL_TG_CHATID}" --data-urlencode text="$TEST_MSG" -d parse_mode="HTML" 2>/dev/null)
+                            TEST_RC=$?
+                            if [ "$TEST_RC" -ne 0 ]; then
+                                echo -e "${red}❌ 发送失败：连不上 TG API (curl 返回码 $TEST_RC)，查网络。${plain}"
+                            elif echo "$TEST_RESP" | grep -q '"ok":true'; then
+                                echo -e "${green}✅ 发送成功，去 TG 看测试消息。${plain}"
+                            else
+                                echo -e "${red}❌ TG 拒绝：$(echo "$TEST_RESP" | grep -o '"description":"[^"]*"' | cut -d'"' -f4)${plain}"
+                            fi
+                        fi
                         read -p "👉 回车继续..."
                         ;;
                     0) break ;;
@@ -2838,9 +2950,9 @@ EOF_F2B
             if [ -z "$ACME_BIN" ]; then
                 echo -e "${yellow}⚠️ 没测到 Acme.sh 安装路径。${plain}\n可能没申请过本地证书，或用了别的工具。"
             else
-                echo -e "${cyan}👇 本地证书与到期时间：${plain}\n${yellow}--------------------------------------------------------------------------------${plain}"
+                echo -e "${cyan}👇 本地证书与到期时间：${plain}\n${yellow}-------------------------------------------------------------------------------------------------------------------${plain}"
                 "$ACME_BIN" --list
-                echo -e "${yellow}--------------------------------------------------------------------------------${plain}"
+                echo -e "${yellow}-------------------------------------------------------------------------------------------------------------------${plain}"
             fi
             
             echo -e "\n${green}💡 说明：${plain}acme 会自动续签；剩不足 10 天还没续上，再手动强制续签。"
@@ -3080,9 +3192,9 @@ EOF_CERT
                     echo -e "${yellow}别把 token/密钥打进包，丢包等于丢钥匙。${plain}"
                     if [ ${#LAST_CUSTOM[@]} -gt 0 ]; then
                         echo -e "上次自定义: ${LAST_CUSTOM[*]}"
-                        read -p "👉 自定义路径（回车沿用上次，输新路径改选）: " custom_path
+                        read -p "👉 还要额外打包哪个目录？回车沿用上次，输新路径改选: " custom_path
                     else
-                        read -p "👉 自定义路径（回车跳过）: " custom_path
+                        read -p "👉 还要额外打包哪个目录？没有就回车跳过: " custom_path
                     fi
                     NEW_CUSTOM=()
                     if [ -z "$custom_path" ] && [ ${#LAST_CUSTOM[@]} -gt 0 ]; then
@@ -3115,7 +3227,7 @@ EOF_CERT
                         printf '%s\t%s\n' "$(sha256sum < "$f" | cut -d' ' -f1)" "$f" >> "$MANIFEST"
                     done < <(find "${BACKUP_ITEMS[@]}" -type f ! -name '.velkeep_filelist.txt' -print0 2>/dev/null)
                     BACKUP_ITEMS+=("$MANIFEST")
-                    read -s -p "🔐 加密密码（不显示，留空不加密；包内含凭证，推 TG 必须设）: " backup_pwd; echo ""
+                    read -s -p "🔐 设加密密码（输入不显示；恢复时输同一个，记牢。留空不加密也不能推TG）: " backup_pwd; echo ""
                     BACKUP_FILE="/root/Velkeep_Assets_Backup_$(date +%Y%m%d_%H%M).tar.gz"
                     if ! tar --exclude=/root/Velkeep_Assets_Backup.tar.gz --exclude='/root/Velkeep_Assets_Backup_*.tar.gz*' -czpPf "$BACKUP_FILE" "${BACKUP_ITEMS[@]}"; then
                         echo -e "${red}❌ 打包失败，半成品已删，没删原文件。看上面 tar 报错。${plain}"
@@ -3152,7 +3264,7 @@ EOF_CERT
 ⚠️ <b>下载后用刚设的密码解密</b>"
                                     TG_RESP=$(curl -s -F "chat_id=$GLOBAL_TG_CHATID" -F "document=@$BACKUP_FILE" -F "caption=$CAPTION" -F "parse_mode=HTML" "https://api.telegram.org/bot$GLOBAL_TG_TOKEN/sendDocument")
                                     if echo "$TG_RESP" | grep -q '"ok":true'; then
-                                        rm -f "$BACKUP_FILE"
+                                        rm -f "$BACKUP_FILE"; echo 1 > /tmp/.velkeep_tg_pushed
                                         echo -e "${green}✅ TG 推送成功，本地包已清理。去 Bot 对话框查收。${plain}"
                                     else
                                         echo -e "${red}❌ 推送失败：Token/ID 错或连不上 TG API。本地包保留。${plain}"
@@ -3162,13 +3274,26 @@ EOF_CERT
                         fi
                     fi
                     backup_pwd=""
-                    echo -e "${yellow}恢复：${plain}新机装面板，包放新机 /root，执行 ${green}vk restore${plain}（.enc 会问密码）"
-                    echo -e "下载：${green}scp -P $SSH_PORT root@旧IP:$BACKUP_FILE ./${plain}"
-                    [ "${BACKUP_FILE%.enc}" != "$BACKUP_FILE" ] && echo -e "手动解密：${green}openssl enc -d -aes-256-cbc -pbkdf2 -in $(basename "$BACKUP_FILE") -out ${BACKUP_FILE%.enc}${plain}"
+                    echo -e "\n${yellow}恢复到新机，按顺序做：${plain}"
+                    if [ -f /tmp/.velkeep_tg_pushed ]; then
+                        rm -f /tmp/.velkeep_tg_pushed
+                        echo -e "  1. 电脑 TG 的 Bot 对话里，把包文件下载到电脑"
+                        echo -e "  2. 电脑打开 PowerShell，上传到新机（命令在电脑跑，不在服务器跑；端口和IP换新机的）："
+                        echo -e "     ${green}scp -P 22 \"D:\\Downloads\\Telegram Desktop\\$(basename "$BACKUP_FILE")\" root@新机IP:/root/${plain}"
+                    else
+                        echo -e "  1. 电脑打开 PowerShell，把包从本机下载到电脑（命令在电脑跑；旧IP换本机IP）："
+                        echo -e "     ${green}scp -P $SSH_PORT root@旧IP:$BACKUP_FILE ./${plain}"
+                        echo -e "  2. 再上传到新机（端口和IP换新机的）："
+                        echo -e "     ${green}scp -P 22 $(basename "$BACKUP_FILE") root@新机IP:/root/${plain}"
+                    fi
+                    echo -e "  3. 新机装面板：${green}bash <(curl -Ls https://raw.githubusercontent.com/VeloxSpace/velkeep/main/install.sh)${plain}"
+                    echo -e "  4. 新机执行 ${green}vk restore${plain}，输刚才设的密码，自动解密恢复"
                     ;;
                 2)
                     echo -e "\n${blue}--- 🤝 加子机 ---${plain}\n💡 生成密钥写入目标机，不动原 SSH 配置！"
                     
+                    read -p "👉 目标子机 IP (回车取消): " target_ip
+                    [ -z "$target_ip" ] && continue
                     if [ ! -f ~/.ssh/velkeep_fleet_rsa ]; then
                         echo -e "${yellow}生成子机密钥 (velkeep_fleet_rsa)...${plain}"
                         ssh-keygen -t rsa -b 4096 -N "" -f ~/.ssh/velkeep_fleet_rsa >/dev/null 2>&1
@@ -3177,8 +3302,6 @@ EOF_CERT
                         chmod 600 ~/.ssh/velkeep_fleet_rsa ~/.ssh/velkeep_fleet_rsa.pub 2>/dev/null
                     fi
                     
-                    read -p "👉 目标子机 IP (回车取消): " target_ip
-                    [ -z "$target_ip" ] && continue
                     if [ -n "$target_ip" ]; then
                         read -p "👉 输入目标机 SSH 端口 (默认 22): " target_port
                         [ -z "$target_port" ] && target_port=22
@@ -3240,46 +3363,185 @@ EOF_CERT
 
      23)
         clear
-        echo -e "\n${blue}=== 🔍 Velkeep 资产扫描 ===${plain}\n${yellow}扫描端口/进程/大文件...${plain}\n"
+        echo -e "\n${blue}=== 🔍 Velkeep 全机资产扫描 ===${plain}\n${yellow}只读扫描，不改任何东西...${plain}\n"
+        SCAN_P="${VELKEEP_SCAN_PREFIX:-}"
 
-        # ----------------- 第一类：端口检测 -----------------
-        echo -e "${cyan}📡 一：端口监听表${plain}\n--------------------------------------------------------"
-        ss -tulnp | grep LISTEN | while read -r line; do
-            port=$(echo "$line" | awk '{print $5}' | awk -F':' '{print $NF}')
-            proc=$(echo "$line" | grep -oP 'users:\(\("\K[^"]+')
-            [ -n "$proc" ] && printf "  🔌 监听端口: \033[1;36m%-6s\033[0m | 👾 活跃进程: \033[1;33m%s\033[0m\n" "$port" "$proc"
-        done | sort -u -k4,4n
-        
-        # ----------------- 第二类：守护进程查 -----------------
-        echo -e "\n${cyan}🧬 二：第三方常驻服务 (已滤系统/云商探针)${plain}\n--------------------------------------------------------"
-        # 隐藏谷歌进程
-        IGNORE_SVCS="systemd|ssh|cron|dbus|getty|polkit|rsyslog|network|ufw|kmod|apparmor|user@|modprobe|resolv|auditd|multipath|unattended|rsync|logrotate|cloud-|google-|amazon-|aliyun|qcloud|tat_agent|snapd|lvm2|apport|blk-availability|chrony|netfilter|finalrd|systemd-journald"
-        
-        systemctl list-units --type=service --state=active --no-pager 2>/dev/null | awk '{print $1}' | grep '\.service' | grep -vE "$IGNORE_SVCS" | while read svc; do
-            desc=$(systemctl show -p Description --value "$svc" 2>/dev/null)
-            printf "  ⚙️ 系统服务: \033[1;32m%-20s\033[0m | 📝 描述: %s\n" "$svc" "$desc"
+        # 一：端口（TCP/UDP 分开，按进程归组）
+        echo -e "${cyan}📡 一：端口监听${plain}\n--------------------------------------------------------"
+        for scan_proto in tcp udp; do
+            declare -A scan_map=()
+            while read -r scan_line; do
+                scan_port=$(echo "$scan_line" | awk '{print $4}' | awk -F':' '{print $NF}')
+                scan_proc=$(echo "$scan_line" | grep -oP 'users:\(\("\K[^"]+')
+                [ -n "$scan_port" ] && scan_proc="${scan_proc:-未知}" && && scan_map["$scan_proc"]="${scan_map[$scan_proc]}$scan_port,"
+            done < <(ss -${scan_proto:0:1}lnp 2>/dev/null | tail -n +2)
+            if [ ${#scan_map[@]} -gt 0 ]; then
+                scan_out=""
+                for scan_k in $(printf '%s\n' "${!scan_map[@]}" | sort | head -n 8); do
+                    scan_out="$scan_out $scan_k(${scan_map[$scan_k]%,})"
+                done
+                echo -e "  ${scan_proto^^}:$scan_out"
+            else
+                echo -e "  ${scan_proto^^}: 无监听"
+            fi
+            unset scan_map
         done
 
-        # ----------------- 第三类：Docker 查 -----------------
-        if command -v docker >/dev/null 2>&1; then
-            echo -e "\n${cyan}🐳 第三类：Docker 容器${plain}\n--------------------------------------------------------"
-            if [ -n "$(docker ps -q 2>/dev/null)" ]; then
-                docker ps --format "  📦 活跃容器: \033[1;33m{{.Names}}\033[0m\t| 💾 镜像源: {{.Image}}" | column -t -s $'\t'
-            else
-                echo -e "  ⚪ Docker 在，但没运行中的容器。"
-            fi
+        # 二：常驻服务、定时器、定时任务
+        echo -e "\n${cyan}🧬 二：常驻服务与定时任务${plain}\n--------------------------------------------------------"
+        IGNORE_SVCS="systemd|ssh|cron|dbus|getty|polkit|rsyslog|network|ufw|kmod|apparmor|user@|modprobe|resolv|auditd|multipath|unattended|rsync|logrotate|cloud-|google-|amazon-|aliyun|qcloud|tat_agent|snapd|lvm2|apport|blk-availability|chrony|netfilter|finalrd|systemd-journald"
+        scan_svcs=$(systemctl list-units --type=service --state=active --no-pager 2>/dev/null | awk '{print $1}' | grep '\.service' | grep -vE "$IGNORE_SVCS" | sed 's/\.service$//')
+        scan_svc_n=$(printf '%s\n' "$scan_svcs" | grep -c .)
+        echo -e "  服务 ${scan_svc_n} 个: $(printf '%s\n' "$scan_svcs" | head -n 14 | paste -sd' ' -)"
+        scan_timers=$(systemctl list-timers --no-pager --no-legend 2>/dev/null | awk '{print $(NF-1)}' | grep '\.timer' | sed 's/\.timer$//')
+        scan_timer_n=$(printf '%s\n' "$scan_timers" | grep -c .)
+        echo -e "  定时器 ${scan_timer_n} 个: $(printf '%s\n' "$scan_timers" | head -n 10 | paste -sd' ' -)"
+        scan_cron_n=$(crontab -l 2>/dev/null | grep -cvE '^\s*(#|$)')
+        scan_cron_users=$(ls "$SCAN_P/var/spool/cron/crontabs" 2>/dev/null | paste -sd' ' -)
+        scan_cron_d=$(ls "$SCAN_P/etc/cron.d" 2>/dev/null | grep -c .)
+        echo -e "  定时任务: root ${scan_cron_n:-0} 条 | 用户: ${scan_cron_users:-无} | cron.d ${scan_cron_d:-0} 个文件"
+
+        # 三：Docker
+        echo -e "\n${cyan}🐳 三：Docker${plain}\n--------------------------------------------------------"
+        if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+            scan_c_run=$(docker ps -q 2>/dev/null | grep -c .)
+            scan_c_all=$(docker ps -aq 2>/dev/null | grep -c .)
+            scan_img_n=$(docker images -q 2>/dev/null | sort -u | grep -c .)
+            scan_vol_n=$(docker volume ls -q 2>/dev/null | grep -c .)
+            scan_df=$(docker system df --format '{{.Type}} {{.Size}}' 2>/dev/null | paste -sd' ' -)
+            echo -e "  容器 运行 ${scan_c_run}/${scan_c_all} | 镜像 ${scan_img_n} 个 | 卷 ${scan_vol_n} 个"
+            [ -n "$scan_df" ] && echo -e "  占用: $scan_df"
+            docker ps --format "  📦 {{.Names}} | {{.Image}} | {{.Status}}" 2>/dev/null | head -n 6
+        elif command -v docker >/dev/null 2>&1; then
+            echo -e "  ⚪ Docker 装了但没在跑。"
+        else
+            echo -e "  ⚪ 没装 Docker，跳过。"
         fi
 
-        # ----------------- 第四类：高价值体积目录 (Sir原版正常流) -----------------
-        echo -e "\n${cyan}💽 四：大文件目录 Top 20${plain}\n--------------------------------------------------------"
-        du -sh /opt/* /var/www/* /root/* /home/* /usr/local/bin/* /usr/local/etc/* /root/.acme.sh/* /etc/nginx/conf.d/* /etc/x-ui /etc/3x-ui /etc/sing-box /etc/xray /etc/v2ray 2>/dev/null \
+        # 四：Nginx 站点
+        echo -e "\n${cyan}🌐 四：Nginx 站点${plain}\n--------------------------------------------------------"
+        NGINX_DIR="${VELKEEP_NGINX_DIR:-/etc/nginx}"
+        if command -v nginx >/dev/null 2>&1; then
+            ngx_ver=$(nginx -v 2>&1 | sed 's/.*nginx\///')
+            if systemctl is-active --quiet nginx 2>/dev/null || pgrep -x nginx >/dev/null 2>&1; then ngx_stat="运行中 ✅"; else ngx_stat="未运行 ⚠️"; fi
+            ngx_ports=$(ss -tlnp 2>/dev/null | grep -i nginx | awk '{print $4}' | awk -F: '{print $NF}' | sort -un | paste -sd, -)
+            echo -e "  版本: $ngx_ver | 状态: $ngx_stat | 监听: ${ngx_ports:-无}"
+            if nginx -t >/dev/null 2>&1; then echo -e "  配置语法: ✅ 正常"; else echo -e "  配置语法: ❌ 有误，跑 nginx -t 看详情"; fi
+            ngx_found=0; ngx_shown=0
+            for ngx_f in "$NGINX_DIR"/sites-enabled/* "$NGINX_DIR"/conf.d/*.conf; do
+                [ -f "$ngx_f" ] || continue
+                ngx_names=$(grep -hE '(^|[[:space:]{])server_name[[:space:]]' "$ngx_f" 2>/dev/null | sed -E 's/.*server_name[[:space:]]+//; s/[;}].*//' | paste -sd' ' -)
+                ngx_listen=$(grep -hE '(^|[[:space:]{])listen[[:space:]]' "$ngx_f" 2>/dev/null | sed -E 's/.*listen[[:space:]]+//; s/[[:space:];}].*//' | sort -uV | paste -sd, -)
+                [ -n "$ngx_names$ngx_listen" ] || continue
+                ngx_found=$((ngx_found+1))
+                if [ "$ngx_shown" -lt 6 ]; then
+                    printf "  🌍 站点: \033[1;33m%-30s\033[0m | 监听: %s\n" "${ngx_names:-（无域名）}" "${ngx_listen:-无}"
+                    ngx_shown=$((ngx_shown+1))
+                fi
+            done
+            [ "$ngx_found" = "0" ] && echo -e "  ⚪ 没找到站点配置。"
+            [ "$ngx_found" -gt 6 ] && echo -e "  …共 $ngx_found 个站点，只列前 6 个。"
+        else
+            echo -e "  ⚪ 没装 Nginx，跳过。"
+        fi
+
+        # 五：Git 仓库
+        echo -e "\n${cyan}🌿 五：Git 仓库${plain}\n--------------------------------------------------------"
+        if command -v git >/dev/null 2>&1; then
+            git_repos=$(timeout 10 find ${VELKEEP_GIT_ROOTS:-/root /opt /srv /var/www /home} -maxdepth 4 -name .git -type d -prune 2>/dev/null | head -n 8)
+            if [ -n "$git_repos" ]; then
+                echo "$git_repos" | while read -r git_d; do
+                    repo_dir=$(dirname "$git_d")
+                    branch=$(timeout 3 git -C "$repo_dir" branch --show-current 2>/dev/null)
+                    [ -n "$branch" ] || branch=$(timeout 3 git -C "$repo_dir" rev-parse --abbrev-ref HEAD 2>/dev/null)
+                    last=$(timeout 3 git -C "$repo_dir" log -1 --format='%h %ad' --date=short 2>/dev/null)
+                    if [ -n "$(timeout 3 git -C "$repo_dir" status --porcelain 2>/dev/null | head -n 1)" ]; then dirty="有未提交改动 ⚠️"; else dirty="干净 ✅"; fi
+                    printf "  🌿 仓库: \033[1;33m%-30s\033[0m | 分支: %s | 最近: %s | %s\n" "$repo_dir" "${branch:-?}" "${last:-无提交}" "$dirty"
+                done
+            else
+                echo -e "  ⚪ 常见位置没找到 Git 仓库。"
+            fi
+        else
+            echo -e "  ⚪ 没装 Git，跳过。"
+        fi
+
+        # 六：数据库与数据目录（只报存在与体积）
+        echo -e "\n${cyan}🗄️ 六：数据库与数据${plain}\n--------------------------------------------------------"
+        scan_db_found=0
+        for scan_db in "MySQL/MariaDB:$SCAN_P/var/lib/mysql" "PostgreSQL:$SCAN_P/var/lib/postgresql" "Redis:$SCAN_P/var/lib/redis" "MongoDB:$SCAN_P/var/lib/mongodb"; do
+            scan_db_name="${scan_db%%:*}"; scan_db_dir="${scan_db#*:}"
+            if [ -d "$scan_db_dir" ]; then
+                scan_db_found=1
+                echo -e "  $scan_db_name: $scan_db_dir | $(du -sh "$scan_db_dir" 2>/dev/null | awk '{print $1}')"
+            fi
+        done
+        scan_sqlite=$(timeout 8 find ${VELKEEP_GIT_ROOTS:-/root /opt /srv /var/www /home} -maxdepth 4 \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) -type f 2>/dev/null | head -n 6)
+        if [ -n "$scan_sqlite" ]; then
+            scan_db_found=1
+            echo "$scan_sqlite" | while read -r scan_f; do
+                echo -e "  SQLite: $scan_f | $(du -h "$scan_f" 2>/dev/null | awk '{print $1}')"
+            done
+        fi
+        [ "$scan_db_found" = "0" ] && echo -e "  ⚪ 没发现数据库数据目录。"
+
+        # 七：账号与密钥（只报数量）
+        echo -e "\n${cyan}👤 七：账号与密钥${plain}\n--------------------------------------------------------"
+        scan_users=$(awk -F: '($3==0 || $3>=1000) && $7 !~ /(nologin|false)$/ {print $1}' "$SCAN_P/etc/passwd" 2>/dev/null | paste -sd' ' -)
+        echo -e "  可登录用户: ${scan_users:-无}"
+        scan_keys=0
+        for scan_kf in "$SCAN_P/root/.ssh/authorized_keys" "$SCAN_P"/home/*/.ssh/authorized_keys; do
+            [ -f "$scan_kf" ] && scan_keys=$((scan_keys + $(grep -c . "$scan_kf" 2>/dev/null)))
+        done
+        scan_ssh_port=$(sshd -T 2>/dev/null | awk '$1=="port"{print $2; exit}')
+        [ -n "$scan_ssh_port" ] || scan_ssh_port=$(grep -hE '^\s*Port\s+' "$SCAN_P/etc/ssh/sshd_config" "$SCAN_P"/etc/ssh/sshd_config.d/*.conf 2>/dev/null | awk '{print $2; exit}')
+        scan_ssh_pw=$(sshd -T 2>/dev/null | awk '$1=="passwordauthentication"{print $2; exit}')
+        echo -e "  授权公钥: ${scan_keys} 把 | SSH 端口: ${scan_ssh_port:-22} | 密码登录: ${scan_ssh_pw:-未知}"
+
+        # 八：防火墙
+        echo -e "\n${cyan}🧱 八：防火墙${plain}\n--------------------------------------------------------"
+        scan_fw=""
+        if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi 'active'; then
+            scan_fw="ufw 管理中 | 规则 $(ufw status 2>/dev/null | grep -cE 'ALLOW|DENY|REJECT') 条"
+        elif systemctl is-active --quiet firewalld 2>/dev/null; then
+            scan_fw="firewalld 管理中 | 区域 $(firewall-cmd --get-active-zones 2>/dev/null | grep -cv 'interfaces:')"
+        elif command -v nft >/dev/null 2>&1 && [ -n "$(nft list ruleset 2>/dev/null | head -n 1)" ]; then
+            scan_fw="nftables 管理中 | 规则行 $(nft list ruleset 2>/dev/null | grep -c .)"
+        elif command -v iptables >/dev/null 2>&1 && [ "$(iptables -S 2>/dev/null | grep -vc '^-P')" -gt 0 ]; then
+            scan_fw="iptables 管理中 | 规则 $(iptables -S 2>/dev/null | grep -vc '^-P') 条"
+        fi
+        if [ -n "$scan_fw" ]; then echo -e "  $scan_fw"; else echo -e "  ${red}⚠️ 没测到启用的防火墙。${plain}"; fi
+
+        # 九：磁盘与挂载
+        echo -e "\n${cyan}💾 九：磁盘与挂载${plain}\n--------------------------------------------------------"
+        df -hP -x tmpfs -x devtmpfs -x overlay 2>/dev/null | tail -n +2 | head -n 6 | while read -r scan_fs scan_size scan_used scan_avail scan_pct scan_mnt; do
+            scan_warn=""; [ "${scan_pct%\%}" -ge 85 ] 2>/dev/null && scan_warn=" ${red}⚠️ 快满${plain}"
+            echo -e "  $scan_mnt: $scan_used/$scan_size ($scan_pct)$scan_warn"
+        done
+        scan_inode=$(df -iP -x tmpfs -x devtmpfs -x overlay 2>/dev/null | tail -n +2 | awk '{gsub(/%/,"",$5); if($5>=85) print $6" "$5"%"}' | paste -sd' ' -)
+        [ -n "$scan_inode" ] && echo -e "  ${red}⚠️ inode 快满: $scan_inode${plain}"
+        scan_swap=$(awk 'NR>1{printf "%s %sMB ", $1, $3/1024}' "$SCAN_P/proc/swaps" 2>/dev/null)
+        echo -e "  Swap: ${scan_swap:-无}"
+
+        # 十：备份包、日志与大文件
+        echo -e "\n${cyan}💽 十：备份与大文件${plain}\n--------------------------------------------------------"
+        scan_bak=$(timeout 8 find ${VELKEEP_GIT_ROOTS:-/root /opt /srv /var/www /home} -maxdepth 3 \( -name '*.tar.gz' -o -name '*.tgz' -o -name '*.enc' -o -name '*.zip' \) -type f 2>/dev/null | head -n 6)
+        if [ -n "$scan_bak" ]; then
+            echo "$scan_bak" | while read -r scan_f; do
+                echo -e "  📦 备份包: $scan_f | $(du -h "$scan_f" 2>/dev/null | awk '{print $1}')"
+            done
+        else
+            echo -e "  ⚪ 常见位置没找到备份包。"
+        fi
+        [ -d "$SCAN_P/var/log" ] && echo -e "  日志目录: $(du -sh "$SCAN_P/var/log" 2>/dev/null | awk '{print $1}')"
+        echo -e "  大文件 Top 8:"
+        du -sh ${VELKEEP_BIG_PATHS:-/opt/* /var/www/* /root/* /home/* /usr/local/bin/* /usr/local/etc/* /root/.acme.sh/* /etc/nginx/conf.d/* /etc/x-ui /etc/3x-ui /etc/sing-box /etc/xray /etc/v2ray} 2>/dev/null \
           | grep -vE "google-cloud-ops-agent" \
           | grep -E "^[0-9.]+[KMG]" \
-          | sort -rh | head -n 20 | while read size path; do
+          | sort -rh | head -n 8 | while read size path; do
             printf "  📁 路径: \033[1;33m%-30s\033[0m | ⚖️ 大小: \033[1;31m%s\033[0m\n" "$path" "$size"
         done
         echo -e "\n${green}🎉 扫描完毕。${plain}\n💡 ${yellow}去 22 号备份，复制上面路径打包！${plain}"
-        
+
         echo -e "\n${yellow}------------------------------------------${plain}"
         read -p "👉 回车返回..."
         ;;
@@ -3511,6 +3773,17 @@ for _mig_f in ssh_tg_alert.sh tg_boot_alert.sh; do
             rm -f "/usr/local/bin/${_mig_f}.tmp"
             echo "⚠️ ${_mig_f} 改读新配置失败，旧文件保留未动"
         fi
+    fi
+done
+# 已部署报警脚本文案/时区刷新 (只改字符串不动逻辑，备份 .bak 只留一份)
+for _mig_f in ssh_tg_alert.sh tg_boot_alert.sh velkeep_pulse_alert.sh velkeep_watchdog.sh velox_pulse_alert.sh velox_watchdog.sh; do
+    _mig_p="/usr/local/bin/${_mig_f}"
+    _old1="北京""时间"; _old2="Asia/""Shanghai"; _old3="神盾局""警告"; _old4="系统复苏""通知"
+    if [ -f "$_mig_p" ] && grep -qE "${_old1}|${_old2}|${_old3}|${_old4}" "$_mig_p"; then
+        cp -a "$_mig_p" "${_mig_p}.bak"
+        sed -i -e "s/${_old1}/台北时间/g" -e "s#${_old2}#Asia/Taipei#g" -e "s/${_old3}/SSH登录警告/g" -e "s/${_old4}/系统恢复通知/g" "$_mig_p"
+        chmod +x "$_mig_p"
+        echo "✅ ${_mig_f} 文案/时区已刷新为台北口径 (备份 .bak)"
     fi
 done
 # 子机清单和密钥改名迁移 (同一把钥匙，子机已授权不用重装；旧文件留 .bak)
