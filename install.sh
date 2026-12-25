@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.23
-LOCAL_VERSION="6.2.23"
+# Velkeep 面板 V6.2.24
+LOCAL_VERSION="6.2.24"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：sudo -i 后重跑。"; exit 1; fi
 VK_TMP=$(mktemp /usr/local/bin/.vk.XXXXXX) || { echo "❌ 建临时文件失败，旧面板未动。"; exit 1; }
 trap 'rm -f "$VK_TMP"; echo "已中断，旧面板未动。"; exit 130' INT
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.23"
+LOCAL_VERSION="6.2.24"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：sudo -i 后输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -1846,7 +1846,7 @@ EOF_BBR
                             _fifo=$(mktemp -u /tmp/velkeep-nt.XXXXXX) || return 1
                             mkfifo "$_fifo" || return 1
                             _NT_INTERRUPTED=0
-                            trap '_NT_INTERRUPTED=1; [ -n "${_NT_PID:-}" ] && { kill -- -"$_NT_PID" 2>/dev/null || kill "$_NT_PID" 2>/dev/null; }' INT
+                            trap '_NT_INTERRUPTED=1; [ -n "${_NT_PID:-}" ] && { kill -9 -- -"$_NT_PID" 2>/dev/null; kill -9 "$_NT_PID" 2>/dev/null; }' INT
                             setsid nexttrace --fast-trace < "$_fifo" &
                             _NT_PID=$!
                             exec 3>"$_fifo"
@@ -1854,7 +1854,7 @@ EOF_BBR
                             while kill -0 "$_NT_PID" 2>/dev/null; do
                                 if ! IFS= read -r _line; then
                                     _cancelled=1
-                                    kill -- -"$_NT_PID" 2>/dev/null || kill "$_NT_PID" 2>/dev/null
+                                    kill -9 -- -"$_NT_PID" 2>/dev/null; kill -9 "$_NT_PID" 2>/dev/null
                                     break
                                 fi
                                 [ "$_NT_INTERRUPTED" = 1 ] && break
@@ -1864,7 +1864,7 @@ EOF_BBR
                                 if [ "$_line" = "0" ]; then
                                     _cancelled=1
                                     echo -e "${yellow}已返回${plain}"
-                                    kill -- -"$_NT_PID" 2>/dev/null || kill "$_NT_PID" 2>/dev/null
+                                    kill -9 -- -"$_NT_PID" 2>/dev/null; kill -9 "$_NT_PID" 2>/dev/null
                                     break
                                 fi
                                 if [ "$_stage" = 1 ] && ! [[ "$_line" =~ ^[12]$ ]]; then
@@ -1878,20 +1878,21 @@ EOF_BBR
                                 _stage=$((_stage + 1))
                                 [ "$_stage" -gt 2 ] && break
                             done
-                            exec 3>&-
                             local _i=0
-                            while kill -0 "$_NT_PID" 2>/dev/null && [ "$_i" -lt 1800 ]; do
+                            while [ "$_cancelled" != 1 ] && kill -0 "$_NT_PID" 2>/dev/null && [ "$_i" -lt 1800 ]; do
                                 [ "$_NT_INTERRUPTED" = 1 ] && break
                                 sleep 0.1; _i=$((_i + 1))
                             done
+                            { [ "$_cancelled" = 1 ] || [ "$_NT_INTERRUPTED" = 1 ]; } && wait "$_NT_PID" 2>/dev/null
                             if kill -0 "$_NT_PID" 2>/dev/null; then
                                 if [ "$_NT_INTERRUPTED" != 1 ] && [ "$_cancelled" != 1 ]; then _timed_out=1; fi
-                                kill -- -"$_NT_PID" 2>/dev/null || kill "$_NT_PID" 2>/dev/null
+                                kill -9 -- -"$_NT_PID" 2>/dev/null; kill -9 "$_NT_PID" 2>/dev/null
                                 local _j=0
                                 while kill -0 "$_NT_PID" 2>/dev/null && [ "$_j" -lt 30 ]; do sleep 0.1; _j=$((_j + 1)); done
                                 kill -9 -- -"$_NT_PID" 2>/dev/null || kill -9 "$_NT_PID" 2>/dev/null
                             fi
                             wait "$_NT_PID" 2>/dev/null; _rc=$?
+                            exec 3>&-
                             [ "$_timed_out" = 1 ] && _rc=124
                             { [ "$_cancelled" = 1 ] || [ "$_NT_INTERRUPTED" = 1 ]; } && _rc=130
                             trap vk_on_int INT
