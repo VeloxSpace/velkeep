@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.19
-LOCAL_VERSION="6.2.19"
+# Velkeep 面板 V6.2.20
+LOCAL_VERSION="6.2.20"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：先 sudo -i，再重跑安装命令。"; exit 1; fi
 
 cat << 'EOF' > /usr/local/bin/vk
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.19"
+LOCAL_VERSION="6.2.20"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：先 sudo -i，再输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -3220,8 +3220,8 @@ EOF_CERT
                     else
                         echo -e "${yellow}没扫到可打包资产，可在下一步加自定义路径。${plain}"
                     fi
-                    echo -e "怎么选，看例子：\n  直接回车 = 只打上面标[默认打]的\n  输 8,9,10 = 默认的照打，再加上第 8、9、10 项\n  输 2 = 不打第 2 项，其余默认的照打\n  输 0 = 返回，不打包"
-                    read -p "👉 回车，或输编号: " pack_confirm
+                    echo -e "怎么选，看例子：\n  直接回车 = 只打上面标[默认打]的\n  输 8 9 10 = 默认的照打，再加上第 8 9 10 项\n  输 2 = 不打第 2 项，其余默认的照打\n  ${red}输 0 = 返回，不打包${plain}"
+                    echo -e -n "${yellow}👉 回车，或输编号（输 0 返回）: ${plain}"; read pack_confirm
                     # 编号分隔符容错: 中文顿号/逗号/分号/空格都当英文逗号
                     pack_confirm="${pack_confirm//、/,}"; pack_confirm="${pack_confirm//，/,}"; pack_confirm="${pack_confirm//；/,}"; pack_confirm="${pack_confirm//;/,}"; pack_confirm="${pack_confirm// /,}"
                     if [ "$pack_confirm" = "0" ]; then
