@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.21
-LOCAL_VERSION="6.2.21"
+# Velkeep 面板 V6.2.22
+LOCAL_VERSION="6.2.22"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：sudo -i 后重跑。"; exit 1; fi
 VK_TMP=$(mktemp /usr/local/bin/.vk.XXXXXX) || { echo "❌ 建临时文件失败，旧面板未动。"; exit 1; }
 trap 'rm -f "$VK_TMP"; echo "已中断，旧面板未动。"; exit 130' INT
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.21"
+LOCAL_VERSION="6.2.22"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：sudo -i 后输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -4250,7 +4250,6 @@ for _mig_name in pulse_alert watchdog traffic_alert cert_alert; do
     [ -f "$_mig_new" ] && _mig_done_names="$_mig_done_names $_mig_name"
     if printf '%s\n' "$_mig_cron" | grep -q "velkeep_${_mig_name}\.sh" && [ ! -f "$_mig_new" ]; then
         echo "⚠️ 任务指向velkeep_${_mig_name}.sh但脚本不在，面板重部署"
-        _mig_fail=1
     fi; done
 _mig_cron_ok=1
 if [ "$_mig_cron_changed" = "1" ]; then
@@ -4394,8 +4393,7 @@ chmod +x /usr/local/bin/vk || _mig_fail=1
 _mig_link /usr/local/bin/vk /usr/local/bin/velkeep || { echo "❌ velkeep软链失败(原文件已恢复)，用vk"; _mig_fail=1; }
 _mig_link /usr/local/bin/vk /usr/local/bin/velox || { echo "❌ velox软链失败(原文件已恢复)，用vk"; _mig_fail=1; }
 if [ "$_mig_fail" = "1" ]; then
-    echo "⚠️ Velkeep V${LOCAL_VERSION}已装，有迁移失败(旧文件保留)。处理后输vk"
-    exit 1
+    echo "⚠️ Velkeep V${LOCAL_VERSION}已装，有迁移没成(旧文件保留)，不影响面板。处理后输vk"
 fi
 echo -e "\033[1;32m✅ Velkeep V${LOCAL_VERSION} (vk/velkeep/velox)部署完！输vk\033[0m"
 velox
