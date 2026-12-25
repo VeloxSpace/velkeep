@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.22
-LOCAL_VERSION="6.2.22"
+# Velkeep 面板 V6.2.23
+LOCAL_VERSION="6.2.23"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：sudo -i 后重跑。"; exit 1; fi
 VK_TMP=$(mktemp /usr/local/bin/.vk.XXXXXX) || { echo "❌ 建临时文件失败，旧面板未动。"; exit 1; }
 trap 'rm -f "$VK_TMP"; echo "已中断，旧面板未动。"; exit 130' INT
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.22"
+LOCAL_VERSION="6.2.23"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：sudo -i 后输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -1860,6 +1860,7 @@ EOF_BBR
                                 [ "$_NT_INTERRUPTED" = 1 ] && break
                                 if ! kill -0 "$_NT_PID" 2>/dev/null; then break; fi
                                 _line=$(echo "$_line" | tr -d '[:space:]')
+                                [ -z "$_line" ] && continue
                                 if [ "$_line" = "0" ]; then
                                     _cancelled=1
                                     echo -e "${yellow}已返回${plain}"
@@ -2711,19 +2712,34 @@ EOF_ALERT
                         vk_read update_choice " 👉 选 [0-2]: " || break
                         case $update_choice in
                             1)
-                                VK_INTERRUPTED=0; _maint_rc=0
+                                VK_INTERRUPTED=0; _maint_rc=0; _upgradable=""
                                 if command -v apt-get >/dev/null 2>&1; then
                                     export DEBIAN_FRONTEND=noninteractive
-                                    apt-get update -yqq; _maint_rc=$?
+                                    echo -e "${cyan}更新软件列表...${plain}"
+                                    apt-get update; _maint_rc=$?
                                     if [ "$_maint_rc" -eq 0 ] && ! vk_interrupted; then
-                                        apt-get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -yqq; _maint_rc=$?
+                                        _upgradable=$(apt-get -s upgrade 2>/dev/null | grep -c '^Inst ' || true)
+                                        echo -e "${cyan}可升 ${_upgradable} 个，升级中...${plain}"
+                                        apt-get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y; _maint_rc=$?
+                                    fi
+                                    if [ "$_maint_rc" -eq 0 ] && ! vk_interrupted; then
+                                        apt-get check; _maint_rc=$?
+                                        if [ "$_maint_rc" -eq 0 ] && [ -n "$(dpkg --audit 2>/dev/null)" ]; then
+                                            dpkg --audit; _maint_rc=1
+                                        fi
                                     fi
                                 elif command -v dnf >/dev/null 2>&1; then
-                                    dnf check-update -q; [ $? -eq 100 ] || true
-                                    dnf upgrade -yq --exclude=kernel*; _maint_rc=$?
+                                    dnf check-update; _maint_rc=$?
+                                    [ "$_maint_rc" -eq 100 ] && _maint_rc=0
+                                    if [ "$_maint_rc" -eq 0 ] && ! vk_interrupted; then
+                                        dnf upgrade -y --exclude=kernel*; _maint_rc=$?
+                                    fi
                                 elif command -v yum >/dev/null 2>&1; then
-                                    yum check-update -q; [ $? -eq 100 ] || true
-                                    yum upgrade -yq --exclude=kernel* --exclude=kernel-*-*; _maint_rc=$?
+                                    yum check-update; _maint_rc=$?
+                                    [ "$_maint_rc" -eq 100 ] && _maint_rc=0
+                                    if [ "$_maint_rc" -eq 0 ] && ! vk_interrupted; then
+                                        yum upgrade -y --exclude=kernel* --exclude=kernel-*-*; _maint_rc=$?
+                                    fi
                                 else
                                     _maint_rc=1
                                 fi
@@ -2734,7 +2750,7 @@ EOF_ALERT
                                     echo -e "\n${red}❌ 升级失败（$_maint_rc），看报错。${plain}"
                                 else
                                     if pkg_clean >/dev/null 2>&1; then
-                                        echo -e "\n${green}✅ 维护完毕，已清理。${plain}"
+                                        echo -e "\n${green}✅ 维护完毕${_upgradable:+（可升 ${_upgradable} 个已处理）}，已清理。${plain}"
                                     else
                                         echo -e "\n${yellow}⚠️ 已升级，清理失败，自查。${plain}"
                                     fi
@@ -3606,7 +3622,8 @@ EOF_CERT
                             note=""; [ "$sz" -gt 47185920 ] && note=" ${red}⚠️超45MB推不了TG${plain}"
                             [ "${MOD_DEFAULT[$i]}" = "1" ] && TOTAL_BYTES=$((TOTAL_BYTES+sz))
                             echo -e "  $((i+1)). [${tag}] ${MOD_NAMES[$i]}  $(fmt_size "$sz")  ${fc}文件  ${MOD_PATHS[$i]}${note}"; done
-                        echo -e "  默认预计: $(fmt_size "$TOTAL_BYTES")(超45MB推不了TG)"
+                        _total_note=""; [ "$TOTAL_BYTES" -gt 47185920 ] && _total_note=" ${red}(超45MB推不了TG)${plain}"
+                        echo -e "  默认预计: $(fmt_size "$TOTAL_BYTES")${_total_note}"
                     else
                         echo -e "${yellow}没扫到资产，下一步可加路径${plain}"; fi
                     OPT_NUMS=""; DEF_NUM=""
