@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.17
-LOCAL_VERSION="6.2.17"
+# Velkeep 面板 V6.2.19
+LOCAL_VERSION="6.2.19"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：先 sudo -i，再重跑安装命令。"; exit 1; fi
 
 cat << 'EOF' > /usr/local/bin/vk
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.17"
+LOCAL_VERSION="6.2.19"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：先 sudo -i，再输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -130,19 +130,53 @@ fetch_script() {
 }
 # ====================================================
 
-# 解锁检测上游要先选项目(-m 4 只是只测 IPv4, 无选类参数): 喂固定 11=AI 平台,
-# 喂完即 EOF, 测完再等输入也因 EOF 退出; 5 分钟上限防挂, 保证回到返回提示
+# 流媒体/AI 解锁检测引用自家 VeloxUnlock 成品(单独仓, 不内嵌引擎):
+# 运行时拉最新版 Release 二进制+校验文件, sha256 对上才跑, 缓存按版本命名复用;
+# 查不到最新版(断网/限流)回退缓存里已有的最新一版; 环境变量 VELOXUNLOCK_VERSION 可钉版
 run_unlock_test() {
-    local rc
-    if [[ -x /usr/bin/unlock-test ]]; then
-        printf '11\n' | timeout 300 /usr/bin/unlock-test "$@"
-        rc=${PIPESTATUS[1]}
-    else
-        local FETCH_SCRIPT_TIMEOUT=300
-        printf '11\n' | fetch_script https://unlock.icmp.ing/scripts/test.sh "$@"
-        rc=${PIPESTATUS[1]}
+    local arch bin sum cache base ver cached
+    case "$(uname -m)" in
+        x86_64|amd64) arch=amd64 ;;
+        aarch64|arm64) arch=arm64 ;;
+        *) echo -e "${red}❌ 这台架构 $(uname -m) 没现成检测程序，测不了。${plain}"; return 0 ;;
+    esac
+    cache="/var/cache/velkeep"; mkdir -p "$cache" 2>/dev/null
+    ver="${VELOXUNLOCK_VERSION:-}"
+    if [ -z "$ver" ]; then
+        ver=$(curl -fsSL --max-time 10 "https://api.github.com/repos/VeloxSpace/VeloxUnlock/releases/latest" 2>/dev/null | grep -m1 '"tag_name"' | cut -d'"' -f4)
     fi
-    [ "$rc" -eq 124 ] && echo -e "\n${yellow}⏱️ 检测超过 5 分钟没结束，已停掉。网络慢或上游卡住，稍后重测。${plain}"
+    if [ -z "$ver" ]; then
+        cached=$(ls "$cache"/velox-unlock-v*-linux-"$arch" 2>/dev/null | grep -v '\.sha256$' | sort -V | tail -1)
+        if [ -n "$cached" ]; then
+            ver=$(basename "$cached" | sed "s/^velox-unlock-//;s/-linux-$arch$//")
+            echo -e "${yellow}⚠️ 查不到最新版，先用缓存的 $ver 测。${plain}"
+        else
+            echo -e "${red}❌ 查不到检测程序最新版，本地也没缓存。查网络后重试。${plain}"; return 0
+        fi
+    fi
+    bin="$cache/velox-unlock-$ver-linux-$arch"; sum="$bin.sha256"
+    base="https://github.com/VeloxSpace/VeloxUnlock/releases/download/$ver"
+    if [[ ! -x "$bin" || ! -s "$sum" ]]; then
+        echo -e "${cyan}⬇️ 下载检测程序 $ver...${plain}"
+        if ! curl -fsSL --max-time 60 "$base/velox-unlock-linux-$arch" -o "$bin.tmp" || ! curl -fsSL --max-time 30 "$base/velox-unlock-linux-$arch.sha256" -o "$sum.tmp"; then
+            rm -f "$bin.tmp" "$sum.tmp"
+            cached=$(ls "$cache"/velox-unlock-v*-linux-"$arch" 2>/dev/null | grep -v '\.sha256$' | sort -V | tail -1)
+            if [ -n "$cached" ] && [ "$cached" != "$bin" ]; then
+                ver=$(basename "$cached" | sed "s/^velox-unlock-//;s/-linux-$arch$//")
+                bin="$cached"; sum="$bin.sha256"
+                echo -e "${yellow}⚠️ 新版下不下来，先用缓存的 $ver 测。${plain}"
+            else
+                echo -e "${red}❌ 下载检测程序失败，查网络后重试。${plain}"; return 0
+            fi
+        else
+            mv "$bin.tmp" "$bin"; mv "$sum.tmp" "$sum"; chmod +x "$bin"
+        fi
+    fi
+    if ! (cd "$cache" && sha256sum -c "$(basename "$sum")" >/dev/null 2>&1) && ! echo "$(awk '{print $1}' "$sum")"  "$bin" | sha256sum -c - >/dev/null 2>&1; then
+        echo -e "${red}❌ 检测程序校验对不上，已删缓存，重新进 11 号再下。${plain}"; rm -f "$bin" "$sum"; return 0
+    fi
+    timeout 180 "$bin" "$@"
+    [ $? -eq 124 ] && echo -e "\n${yellow}⏱️ 检测超过 3 分钟没结束，已停掉。网络慢，稍后重测。${plain}"
     return 0
 }
 # ====================================================
@@ -1365,62 +1399,36 @@ EOF_BBR
         
     11)
         while true; do
-        echo -e "\n${blue}=== 🎬 流媒体/AI 解锁检测 (原生 + WARP) ===${plain}\n${cyan}📡 检测代理环境...${plain}"
-
+        echo -e "\n${blue}=== 🎬 流媒体/AI 解锁检测 (VeloxUnlock) ===${plain}\n${cyan}📡 检测代理环境...${plain}"
         require_deps curl
-
         detect_warp
         proxy_port="$DETECTED_PROXY_PORT"
         warp_iface="$DETECTED_WARP_IFACE"
-
         if [[ -n "$proxy_port" ]]; then
-            echo -e "\n${yellow}💡 测到 SOCKS5 代理 (端口: $proxy_port)${plain}"
+            echo -e "\n${yellow}💡 测到 WARP 代理 (端口: $proxy_port)，可对比原生和 WARP 出口${plain}"
         elif [[ -n "$warp_iface" ]]; then
-            echo -e "\n${yellow}💡 测到 WARP 虚拟网卡 ($warp_iface)${plain}"
+            echo -e "\n${yellow}💡 测到 WARP 虚拟网卡 ($warp_iface)，对比模式用不了，只能测当前出口${plain}"
         else
-            echo -e "\n${yellow}>>> 没测到 WARP，2 号不可用，先测原生。${plain}"
+            echo -e "\n${yellow}>>> 没测到 WARP，只能测原生出口。${plain}"
         fi
-
-        echo -e "  ${green}1.${plain} 🌍 常规测试 【VPS 原生 IP】 解锁情况\n  ${cyan}2.${plain} 🎯 穿透测试 【WARP 出口】 解锁情况\n  ${yellow}0.${plain} 🔙 放弃测试，返回"
-        read -p "👉 选测速链路 [0-2]: " test_choice
-
-        case "$test_choice" in
-            0)
-                echo -e "\n${yellow}已取消测速，返回...${plain}"
-                sleep 0.5
-                break
-                ;;
-            1)
-                echo -e "\n${cyan}🚀 原生 IP 检测，不走 WARP...${plain}"
-                run_unlock_test -m 4
-                ;;
-            2)
-                if [[ -n "$proxy_port" ]]; then
-                    echo -e "\n${cyan}🚀 WARP 出口检测，走 SOCKS5 代理 (端口: $proxy_port)...${plain}"
-                    # 先印真实出口 IP（上游 V6 栏有 bug）
-                    _eg4=$(timeout 3 curl -x socks5h://127.0.0.1:$proxy_port -s https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep '^ip=' | cut -d= -f2)
-                    _eg6=$(timeout 3 curl -x socks5h://127.0.0.1:$proxy_port -s https://api6.ipify.org 2>/dev/null | tr -d '\r\n')
-                    [[ -n "$_eg4" ]] && echo -e "${green}出口 IPv4：$_eg4${plain}"
-                    [[ -n "$_eg6" ]] && echo -e "${green}出口 IPv6：$_eg6${plain}"
-                    run_unlock_test -socks-proxy "socks5://127.0.0.1:$proxy_port" -m 4
-                elif [[ -n "$warp_iface" ]]; then
-                    echo -e "\n${cyan}🚀 WARP 出口检测，走虚拟网卡 ($warp_iface)...${plain}"
-                    run_unlock_test -I "$warp_iface" -m 4
-                else
-                    echo -e "\n${red}❌ WARP 没开！先去 WARP 菜单开，再测 2 号。${plain}"
-                    read -p "👉 按回车返回检测菜单..."
-                    continue
+        echo -e "  ${green}1.${plain} 🌍 原生出口检测 (IPv4)\n  ${cyan}2.${plain} 🎯 原生 vs WARP 对比检测 (IPv4)\n  ${green}3.${plain} 🌍 原生出口检测 (IPv6)\n  ${cyan}4.${plain} 🎯 原生 vs WARP 对比检测 (IPv6)\n  ${yellow}0.${plain} 🔙 返回"
+        read -p "👉 选 [0-4]，回车选 1: " test_choice
+        case "${test_choice:-1}" in
+            0) break ;;
+            1) run_unlock_test --preset all -m 4 ;;
+            3) run_unlock_test --preset all -m 6 ;;
+            2|4)
+                if [[ -z "$proxy_port" ]]; then
+                    echo -e "\n${red}❌ 没测到 WARP 代理端口，对比测不了。先开 WARP，或选 1/3 测原生。${plain}"
+                    read -p "👉 按回车返回检测菜单..."; continue
                 fi
+                _m=4; [ "$test_choice" = 4 ] && _m=6
+                run_unlock_test --preset all -m "$_m" --socks5 "socks5h://127.0.0.1:$proxy_port" --compare
                 ;;
-            *)
-                echo -e "\n${red}❌ 拦：无效输入！输入 0、1 或 2。${plain}"
-                sleep 1
-                continue
-                ;;
+            *) echo -e "\n${red}❌ 输入 0 到 4。${plain}"; sleep 1; continue ;;
         esac
-
         echo -e "\n${yellow}------------------------------------------${plain}"
-        read -p "👉 测试完毕！回车返回检测菜单..." < /dev/tty
+        read -p "👉 检测完毕！回车返回检测菜单..." < /dev/tty
         done
         ;;
         
@@ -3214,6 +3222,8 @@ EOF_CERT
                     fi
                     echo -e "怎么选，看例子：\n  直接回车 = 只打上面标[默认打]的\n  输 8,9,10 = 默认的照打，再加上第 8、9、10 项\n  输 2 = 不打第 2 项，其余默认的照打\n  输 0 = 返回，不打包"
                     read -p "👉 回车，或输编号: " pack_confirm
+                    # 编号分隔符容错: 中文顿号/逗号/分号/空格都当英文逗号
+                    pack_confirm="${pack_confirm//、/,}"; pack_confirm="${pack_confirm//，/,}"; pack_confirm="${pack_confirm//；/,}"; pack_confirm="${pack_confirm//;/,}"; pack_confirm="${pack_confirm// /,}"
                     if [ "$pack_confirm" = "0" ]; then
                         rm -f /root/crontab_backup.txt; echo -e "${yellow}已取消。${plain}"; continue
                     fi
