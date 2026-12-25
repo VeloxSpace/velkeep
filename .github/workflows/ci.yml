@@ -13,7 +13,8 @@ jobs:
       - name: 语法检查
         run: |
           bash -n install.sh
-          awk "/^cat << 'EOF' > \/usr\/local\/bin\/vk$/{f=1;next} /^EOF$/{f=0} f" install.sh > /tmp/vk-panel
+          awk "/^cat << 'EOF' > /{f=1;next} /^EOF$/{f=0} f" install.sh > /tmp/vk-panel
+          test -s /tmp/vk-panel
           bash -n /tmp/vk-panel
       - name: 静态检查（只报错误级）
         run: |
@@ -22,7 +23,7 @@ jobs:
           shellcheck --severity=error install.sh /tmp/vk-panel
       - name: 残留检查（私有路径与时区字样）
         run: |
-          if grep -nE 'stealth_8x9q2z|sync_github|github_token|Asia/Shanghai|北京时间' install.sh README.md; then
+          if grep -nE 'stealth_8x9q2z|sync_github|github_token|Asia/Shanghai|北京时间|pgrep -f|unlock\.icmp\.ing' install.sh README.md CHANGELOG.md; then
             echo "发现残留字样，检查失败"
             exit 1
           fi
