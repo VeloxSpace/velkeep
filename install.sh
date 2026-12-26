@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.24
-LOCAL_VERSION="6.2.24"
+# Velkeep 面板 V6.2.25
+LOCAL_VERSION="6.2.25"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：sudo -i 后重跑。"; exit 1; fi
 VK_TMP=$(mktemp /usr/local/bin/.vk.XXXXXX) || { echo "❌ 建临时文件失败，旧面板未动。"; exit 1; }
 trap 'rm -f "$VK_TMP"; echo "已中断，旧面板未动。"; exit 130' INT
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.24"
+LOCAL_VERSION="6.2.25"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：sudo -i 后输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -2083,7 +2083,7 @@ if [ -z "$TG_ALERT_TRIGGERED" ]; then
     if [ -n "$USER_IP" ]; then
         GEO_INFO=$(curl -s4m3 "http://ip-api.com/line/$USER_IP?lang=zh-CN&fields=country,city,isp" | tr '\n' ' ' | sed 's/ $//')
         [ -z "$GEO_INFO" ] && GEO_INFO="未知/超时"
-        MSG="🚨 <b>[SSH 登录]</b>
+        MSG="🚨 <b>[Velkeep SSH 登录]</b>
 Sir，<code>$(hostname)</code> 已登录
 👉 <b>来源:</b> <code>$USER_IP</code>
 🌍 <b>归属:</b> $GEO_INFO
@@ -2227,7 +2227,7 @@ MEM_PCT=$(free -m | awk '/Mem:/ {printf "%.0f", $3/$2*100}')
 DISK_TOTAL=$(df -h / | awk '/\// {print $2}' | sed 's/i//g')
 DISK_USED=$(df -h / | awk '/\// {print $3}' | sed 's/i//g')
 DISK_PCT=$(df -h / | awk '/\// {print $5}')
-MSG="📊 <b>[日报]</b>"$'\n'"--------------------------------------"$'\n'"🖥️ <code>$(hostname)</code>"$'\n'"⏰ <b>台北:</b> $(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"$'\n'"🌍 <b>IP:</b> <code>${IP_ADDR}</code>"$'\n'"⏱️ ${UP_TIME}"$'\n'"🔥 <b>[硬件]</b>"$'\n'"⚙️ <code>${LOAD_AVG}</code>"$'\n'"📦 <code>${MEM_USED} / ${MEM_TOTAL} (用 ${MEM_PCT}%)</code>"$'\n'"💽 <code>${DISK_USED} / ${DISK_TOTAL} (用 ${DISK_PCT})</code>"$'\n'"🛡️ <b>[核心]</b>"$'\n'"🚀 Sing-box : ${SB_LIVE}"$'\n'"🛸 Xray     : ${XR_LIVE}"$'\n'"⚔️ Mihomo   : ${MH_LIVE}"$'\n'"--------------------------------------"
+MSG="📊 <b>[Velkeep 每日体检晨报]</b>"$'\n'"--------------------------------------"$'\n'"🖥️ <b>主机:</b> <code>$(hostname)</code>"$'\n'"⏰ <b>台北:</b> $(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"$'\n'"🌍 <b>IP:</b> <code>${IP_ADDR}</code>"$'\n'"⏱️ <b>存活:</b> ${UP_TIME}"$'\n'"🔥 <b>[系统硬件开销]</b>"$'\n'"⚙️ <b>负载:</b> <code>${LOAD_AVG}</code> (排队指数)"$'\n'"📦 <b>内存:</b> <code>${MEM_USED} / ${MEM_TOTAL} (已用 ${MEM_PCT}%)</code>"$'\n'"💽 <b>磁盘:</b> <code>${DISK_USED} / ${DISK_TOTAL} (已用 ${DISK_PCT})</code>"$'\n'"🛡️ <b>[节点核心存活状态]</b>"$'\n'"🚀 Sing-box : ${SB_LIVE}"$'\n'"🛸 Xray     : ${XR_LIVE}"$'\n'"⚔️ Mihomo   : ${MH_LIVE}"$'\n'"--------------------------------------"$'\n'"<i>(此消息为每日例行存活打卡)</i>"
 MAIN_IF=$(ip -4 route ls | grep default | grep -v tun | grep -v warp | grep -v wg | awk '{print $5}' | head -n 1)
 if [ -n "$MAIN_IF" ]; then
     curl --interface "$MAIN_IF" -s -m 5 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" -d "chat_id=${GLOBAL_TG_CHATID}" -d "parse_mode=HTML" --data-urlencode "text=$MSG" > /dev/null 2>&1
@@ -2276,13 +2276,13 @@ check_core() {
     local FLAG_FILE="/tmp/${name}_dead.flag" MSG
     if [ "$running" -eq 0 ]; then
         if [ ! -f "$FLAG_FILE" ]; then
-            MSG="🚨 <b>[掉线]</b>"$'\n'"--------------------------------------"$'\n'"🖥️ <code>$(hostname)</code>"$'\n'"⚠️ <code>${name}</code> 已掉线！"$'\n'"⏰ <b>台北:</b> $(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"$'\n'"--------------------------------------"$'\n'"<i>Sir，尽快处理！</i>"
+            MSG="🚨 <b>[Velkeep 掉线报警]</b>"$'\n'"--------------------------------------"$'\n'"🖥️ <code>$(hostname)</code>"$'\n'"⚠️ <code>${name}</code> 已掉线！"$'\n'"⏰ <b>台北:</b> $(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"$'\n'"--------------------------------------"$'\n'"<i>Sir，尽快处理！</i>"
             curl -s -m 5 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" -d "chat_id=${GLOBAL_TG_CHATID}" -d "parse_mode=HTML" --data-urlencode "text=$MSG" > /dev/null 2>&1
             touch "$FLAG_FILE"
         fi
     else
         if [ -f "$FLAG_FILE" ]; then
-            MSG="🟢 <b>[核心恢复]</b>"$'\n'"--------------------------------------"$'\n'"🖥️ <code>$(hostname)</code>"$'\n'"✅ <code>${name}</code> 已恢复！"$'\n'"⏰ <b>台北:</b> $(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"$'\n'"--------------------------------------"$'\n'"<i>(已恢复)</i>"
+            MSG="🟢 <b>[Velkeep 核心恢复]</b>"$'\n'"--------------------------------------"$'\n'"🖥️ <code>$(hostname)</code>"$'\n'"✅ <code>${name}</code> 已恢复！"$'\n'"⏰ <b>台北:</b> $(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"$'\n'"--------------------------------------"$'\n'"<i>(已恢复)</i>"
             curl -s -m 5 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" -d "chat_id=${GLOBAL_TG_CHATID}" -d "parse_mode=HTML" --data-urlencode "text=$MSG" > /dev/null 2>&1
             rm -f "$FLAG_FILE"
         fi
@@ -2402,7 +2402,7 @@ EOF_WATCH
                         if [ -z "$GLOBAL_TG_TOKEN" ] || [ -z "$GLOBAL_TG_CHATID" ]; then
                             echo -e "\n${yellow}⚠️ 未配 TG 凭证，先选 5。${plain}"
                         else
-                            TEST_MSG="✉️ <b>[测试]</b>"$'\n'"<code>$(hostname)</code>"$'\n'"台北: $(TZ="Asia/Taipei" date +'%Y-%m-%d %H:%M:%S')"$'\n'"登录报警: $([ -x /usr/local/bin/ssh_tg_alert.sh ] && grep -qs ssh_tg_alert.sh /etc/profile.d/velkeep-ssh-alert.sh /etc/profile /etc/bash.bashrc && echo 已部署 || echo 未部署/缺钩子)"$'\n'"开机通知: $([ -x /usr/local/bin/tg_boot_alert.sh ] && systemctl is-enabled --quiet tg_boot_alert.service 2>/dev/null && echo 已部署 || echo 未部署)"$'\n'"日报: $([ -x /usr/local/bin/velkeep_pulse_alert.sh ] && crontab -l 2>/dev/null | grep -q velkeep_pulse_alert.sh && echo 已部署 || echo 未部署)"$'\n'"掉线: $([ -x /usr/local/bin/velkeep_watchdog.sh ] && crontab -l 2>/dev/null | grep -q velkeep_watchdog.sh && echo 已部署 || echo 未部署)"
+                            TEST_MSG="✉️ <b>[Velkeep 测试]</b>"$'\n'"<code>$(hostname)</code>"$'\n'"台北: $(TZ="Asia/Taipei" date +'%Y-%m-%d %H:%M:%S')"$'\n'"登录报警: $([ -x /usr/local/bin/ssh_tg_alert.sh ] && grep -qs ssh_tg_alert.sh /etc/profile.d/velkeep-ssh-alert.sh /etc/profile /etc/bash.bashrc && echo 已部署 || echo 未部署/缺钩子)"$'\n'"开机通知: $([ -x /usr/local/bin/tg_boot_alert.sh ] && systemctl is-enabled --quiet tg_boot_alert.service 2>/dev/null && echo 已部署 || echo 未部署)"$'\n'"日报: $([ -x /usr/local/bin/velkeep_pulse_alert.sh ] && crontab -l 2>/dev/null | grep -q velkeep_pulse_alert.sh && echo 已部署 || echo 未部署)"$'\n'"掉线: $([ -x /usr/local/bin/velkeep_watchdog.sh ] && crontab -l 2>/dev/null | grep -q velkeep_watchdog.sh && echo 已部署 || echo 未部署)"
                             TEST_RESP=$(curl -s -m 10 -X POST "https://api.telegram.org/bot${GLOBAL_TG_TOKEN}/sendMessage" --data-urlencode chat_id="${GLOBAL_TG_CHATID}" --data-urlencode text="$TEST_MSG" -d parse_mode="HTML" 2>/dev/null)
                             TEST_RC=$?
                             if [ "$TEST_RC" -ne 0 ]; then
@@ -2551,14 +2551,14 @@ for _old_lock in /tmp/velkeep_warn_*_*.lock; do
 done
 if [ "\$TRIGGER_100" -eq 1 ]; then
     if [ ! -f "\$LOCK_100" ]; then
-        MSG="🚨 <b>[流量超限]</b>"$'\n'"Sir，<code>\$(hostname)</code> 本月【\$MODE_NAME】已达 <b>\${USAGE_GB} GiB</b>！"$'\n'"超上限 \${LIMIT_GB} GiB，尽快处理！"$'\n'"⏰ <b>台北:</b> \$(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"
+        MSG="🚨 <b>[Velkeep 流量超限]</b>"$'\n'"Sir，<code>\$(hostname)</code> 本月【\$MODE_NAME】已达 <b>\${USAGE_GB} GiB</b>！"$'\n'"超上限 \${LIMIT_GB} GiB，尽快处理！"$'\n'"⏰ <b>台北:</b> \$(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"
         curl -s -m 5 -X POST "https://api.telegram.org/bot\$GLOBAL_TG_TOKEN/sendMessage" -d "chat_id=\$GLOBAL_TG_CHATID" -d "parse_mode=HTML" --data-urlencode "text=\$MSG" >/dev/null 2>&1
         touch "\$LOCK_100"
     fi
 elif [ "\$TRIGGER_80" -eq 1 ]; then
     if [ ! -f "\$LOCK_80" ]; then
         LIMIT_80=\$(awk -v l="\$LIMIT_GB" 'BEGIN{print l * 0.8}')
-        MSG="⚠️ <b>[流量预警]</b>"$'\n'"Sir，<code>\$(hostname)</code> 本月【\$MODE_NAME】已达 <b>\${USAGE_GB} GiB</b>！"$'\n'"达 80% 线 (\${LIMIT_80} GiB)，注意用量！"$'\n'"⏰ <b>台北:</b> \$(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"
+        MSG="⚠️ <b>[Velkeep 流量预警]</b>"$'\n'"Sir，<code>\$(hostname)</code> 本月【\$MODE_NAME】已达 <b>\${USAGE_GB} GiB</b>！"$'\n'"达 80% 线 (\${LIMIT_80} GiB)，注意用量！"$'\n'"⏰ <b>台北:</b> \$(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M:%S')"
         curl -s -m 5 -X POST "https://api.telegram.org/bot\$GLOBAL_TG_TOKEN/sendMessage" -d "chat_id=\$GLOBAL_TG_CHATID" -d "parse_mode=HTML" --data-urlencode "text=\$MSG" >/dev/null 2>&1
         touch "\$LOCK_80"
     fi
@@ -2577,7 +2577,7 @@ EOF_ALERT
                     elif [ -z "$USAGE_GB" ]; then
                         echo -e "\n${yellow}⚠️ 脚本/定时已写，vnstat 无数据，用量测不到，测试未发。先选 1 确认有数据再重部署；期间不误报。${plain}"
                     else
-                        TEST_MSG="🟢 <b>[流量]</b> 测试"$'\n'"<code>$(hostname)</code> 防护已开"$'\n'"👉 <b>网卡:</b> $DEFAULT_IF"$'\n'"👉 <b>模式:</b> $MODE_NAME"$'\n'"📊 <b>已用:</b> ${USAGE_GB} GiB"$'\n'"⚠️ <b>预警线:</b> ${WARN_GB} GiB"$'\n'"🛑 <b>上限:</b> ${limit_gb} GiB"$'\n'"⏱️ 每小时整点查，超线下次才发信，非实时。"
+                        TEST_MSG="🟢 <b>[Velkeep 流量测试]</b>"$'\n'"<code>$(hostname)</code> 防护已开"$'\n'"👉 <b>网卡:</b> $DEFAULT_IF"$'\n'"👉 <b>模式:</b> $MODE_NAME"$'\n'"📊 <b>已用:</b> ${USAGE_GB} GiB"$'\n'"⚠️ <b>预警线:</b> ${WARN_GB} GiB"$'\n'"🛑 <b>上限:</b> ${limit_gb} GiB"$'\n'"⏱️ 每小时整点查，超线下次才发信，非实时。"
                         _tg_resp=$(curl -s -m 5 -X POST "https://api.telegram.org/bot$tg_token/sendMessage" -d "chat_id=$tg_chatid" -d "parse_mode=HTML" --data-urlencode "text=$TEST_MSG" 2>/dev/null)
                         if printf '%s' "$_tg_resp" | grep -q '"ok":true'; then
                             echo -e "\n${green}✅ [$MODE_NAME] 防护已部署（已用 ${USAGE_GB} GiB，每小时查）${plain}\n${purple}🔔 TG 测试已发，去看！${plain}"
@@ -4305,6 +4305,34 @@ for _mig_f in ssh_tg_alert.sh tg_boot_alert.sh velkeep_pulse_alert.sh velkeep_wa
             [ -f "${_mig_p}.bak" ] && cp -a "${_mig_p}.bak" "$_mig_p" && chmod +x "$_mig_p"
             echo "⚠️ ${_mig_f}刷新失败，已恢复备份"
             _mig_fail=1
+        fi
+    fi; done
+if [ -f /usr/local/bin/velkeep_pulse_alert.sh ] && grep -q '\[硬件\]' /usr/local/bin/velkeep_pulse_alert.sh && ! grep -q '负载' /usr/local/bin/velkeep_pulse_alert.sh; then
+    if cp -a /usr/local/bin/velkeep_pulse_alert.sh /usr/local/bin/velkeep_pulse_alert.sh.bak && sed -i -e 's#\[日报\]#[Velkeep 每日体检晨报]#' -e 's#🖥️ <code>#🖥️ <b>主机:</b> <code>#' -e 's#⏱️ ${UP_TIME}#⏱️ <b>存活:</b> ${UP_TIME}#' -e 's#\[硬件\]#[系统硬件开销]#' -e 's#⚙️ <code>#⚙️ <b>负载:</b> <code>#' -e 's#(用 ${MEM_PCT}%)</code>#(已用 ${MEM_PCT}%)</code>#' -e 's#📦 <code>#📦 <b>内存:</b> <code>#' -e 's#(用 ${DISK_PCT})</code>#(已用 ${DISK_PCT})</code>#' -e 's#💽 <code>#💽 <b>磁盘:</b> <code>#' -e 's#\[核心\]#[节点核心存活状态]#' /usr/local/bin/velkeep_pulse_alert.sh && chmod +x /usr/local/bin/velkeep_pulse_alert.sh && grep -q '负载' /usr/local/bin/velkeep_pulse_alert.sh && bash -n /usr/local/bin/velkeep_pulse_alert.sh; then
+        echo "✅ 日报标签已恢复(.bak)"
+    else
+        [ -f /usr/local/bin/velkeep_pulse_alert.sh.bak ] && cp -a /usr/local/bin/velkeep_pulse_alert.sh.bak /usr/local/bin/velkeep_pulse_alert.sh && chmod +x /usr/local/bin/velkeep_pulse_alert.sh
+        echo "⚠️ 日报标签刷新失败，已恢复备份"
+    fi
+fi
+for _mig_f in ssh_tg_alert.sh tg_boot_alert.sh velkeep_pulse_alert.sh velox_pulse_alert.sh velkeep_watchdog.sh velox_watchdog.sh velkeep_traffic_alert.sh; do
+    _mig_p="/usr/local/bin/${_mig_f}"
+    if [ -f "$_mig_p" ] && grep -q '阵地' "$_mig_p"; then
+        if cp -a "$_mig_p" "${_mig_p}.bak" && sed -i 's/阵地/主机/g' "$_mig_p" && chmod +x "$_mig_p" && bash -n "$_mig_p" && ! grep -q '阵地' "$_mig_p"; then
+            echo "✅ ${_mig_f}通报阵地已改主机(.bak)"
+        else
+            [ -f "${_mig_p}.bak" ] && cp -a "${_mig_p}.bak" "$_mig_p" && chmod +x "$_mig_p"
+            echo "⚠️ ${_mig_f}阵地改主机失败，已恢复备份"
+        fi
+    fi; done
+for _mig_f in ssh_tg_alert.sh velkeep_watchdog.sh velox_watchdog.sh velkeep_traffic_alert.sh velkeep_pulse_alert.sh; do
+    _mig_p="/usr/local/bin/${_mig_f}"
+    if [ -f "$_mig_p" ] && grep -qE '\[(SSH 登录|掉线|核心恢复|流量超限|流量预警|日报)\]' "$_mig_p"; then
+        if cp -a "$_mig_p" "${_mig_p}.bak" && sed -i -e 's#\[SSH 登录\]#[Velkeep SSH 登录]#g' -e 's#\[掉线\]#[Velkeep 掉线报警]#g' -e 's#\[核心恢复\]#[Velkeep 核心恢复]#g' -e 's#\[流量超限\]#[Velkeep 流量超限]#g' -e 's#\[流量预警\]#[Velkeep 流量预警]#g' -e 's#\[日报\]#[Velkeep 每日体检晨报]#g' "$_mig_p" && chmod +x "$_mig_p" && bash -n "$_mig_p" && ! grep -qE '\[(SSH 登录|掉线|核心恢复|流量超限|流量预警|日报)\]' "$_mig_p"; then
+            echo "✅ ${_mig_f}通报标题已加Velkeep(.bak)"
+        else
+            [ -f "${_mig_p}.bak" ] && cp -a "${_mig_p}.bak" "$_mig_p" && chmod +x "$_mig_p"
+            echo "⚠️ ${_mig_f}标题刷新失败，已恢复备份"
         fi
     fi; done
 if [ -f /etc/profile.d/velkeep-ssh-alert.sh ] && grep -q '^    /usr/local/bin/ssh_tg_alert.sh' /etc/profile.d/velkeep-ssh-alert.sh; then

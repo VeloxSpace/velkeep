@@ -1,4 +1,4 @@
-# Velkeep VPS Panel v6.2.24
+# Velkeep VPS Panel v6.2.25
 
 [![OS](https://img.shields.io/badge/OS-Ubuntu%20%7C%20Debian-orange.svg)]()
 [![Language](https://img.shields.io/badge/Language-Pure%20Bash-blue.svg)]()
