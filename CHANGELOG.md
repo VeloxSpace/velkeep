@@ -1,5 +1,9 @@
 # 更新日志
 
+## 6.2.27
+
+- 面板本体清掉 list-unit-files 全量枚举：核心装没装（core_installed/core_unit_exists、6 号、状态刷新）与 23 号自启扫描全改查 unit 文件/启用软链存在；面板与安装迁移的 systemctl 一律 timeout 5 封顶（日报/开机通报模板同步），systemd 卡住时面板不再跟着卡；状态刷新 installed 结果缓存 60 秒，不再每轮重查。日报/开机通报模板改动须在 14 号重新部署才生效
+
 ## 6.2.26
 
 - 掉线监控 watchdog 防叠罗汉：加单实例锁，上一轮没跑完下一轮直接退出；核心进程在跑就直接判定正常，不再逐个 systemctl 查；装没装改查 unit 文件，不再每分钟 list-unit-files 全量枚举；只有进程查不到时才 timeout 5 二次确认。修小机器半夜 apt 任务叠加时 watchdog 每分钟叠一个、把 systemd 堵死导致 SSH 登录卡住。升级后须在 14 号里重新部署掉线监控（选 3）才生效

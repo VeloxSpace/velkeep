@@ -1,6 +1,7 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.26
-LOCAL_VERSION="6.2.26"
+# Velkeep 面板 V6.2.27
+LOCAL_VERSION="6.2.27"
+if command -v timeout >/dev/null 2>&1; then systemctl() { timeout 5 systemctl "$@"; }; fi
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：sudo -i 后重跑。"; exit 1; fi
 VK_TMP=$(mktemp /usr/local/bin/.vk.XXXXXX) || { echo "❌ 建临时文件失败，旧面板未动。"; exit 1; }
 trap 'rm -f "$VK_TMP"; echo "已中断，旧面板未动。"; exit 130' INT
@@ -13,7 +14,8 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.26"
+LOCAL_VERSION="6.2.27"
+if command -v timeout >/dev/null 2>&1; then systemctl() { timeout 5 systemctl "$@"; }; fi
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：sudo -i 后输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -220,14 +222,37 @@ vk_find_acme_bin() {
     _cron_path=$(crontab -l 2>/dev/null | grep -oE '/[^[:space:]"'\'';]*/acme\.sh' | head -n 1)
     [ -n "$_cron_path" ] && [ -f "$_cron_path" ] && { echo "$_cron_path"; return 0; }
     return 1; }
+VK_UNIT_DIRS="${VK_UNIT_DIRS:-/etc/systemd/system /run/systemd/system /usr/local/lib/systemd/system /usr/lib/systemd/system /lib/systemd/system}"
+vk_unit_exists() {
+    local _u="${1%.service}" _d
+    case "$_u" in ''|*/*) return 1 ;; esac
+    for _d in $VK_UNIT_DIRS; do
+        if [ -e "$_d/$_u.service" ] || [ -L "$_d/$_u.service" ]; then return 0; fi
+    done
+    case "$_u" in
+        *@*)
+            _u="${_u%@*}@"
+            for _d in $VK_UNIT_DIRS; do
+                if [ -e "$_d/$_u.service" ] || [ -L "$_d/$_u.service" ]; then return 0; fi
+            done ;;
+    esac
+    return 1; }
+vk_enabled_services() {
+    local _p="${1:-}" _d _f _n
+    for _d in "$_p"/etc/systemd/system/*.wants "$_p"/etc/systemd/system/*.requires "$_p"/run/systemd/system/*.wants "$_p"/run/systemd/system/*.requires "$_p"/usr/local/lib/systemd/system/*.wants "$_p"/usr/local/lib/systemd/system/*.requires "$_p"/usr/lib/systemd/system/*.wants "$_p"/usr/lib/systemd/system/*.requires "$_p"/lib/systemd/system/*.wants "$_p"/lib/systemd/system/*.requires; do
+        [ -d "$_d" ] || continue
+        for _f in "$_d"/*.service; do
+            if [ -e "$_f" ] || [ -L "$_f" ]; then _n="${_f##*/}"; printf '%s\n' "${_n%.service}"; fi
+        done
+    done | sort -u; }
 core_installed() {
     local _core="$1"
     if command -v "$_core" >/dev/null 2>&1 || [ -f "/usr/local/bin/$_core" ] || [ -n "${VK_CORE_ARGV[$_core]:-}" ]; then return 0; fi
     case "$_core" in
-        xray) [ -f "/usr/local/x-ui/bin/xray-linux-amd64" ] || [ -f "/usr/local/x-ui/bin/xray" ] || [ -f "/usr/local/bin/aegis-xray" ] || systemctl list-unit-files 2>/dev/null | grep -qiE '^(xray|x-ui|3x-ui)\.service' ;;
-        sing-box) [ -f "/etc/s-box/sing-box" ] || systemctl list-unit-files 2>/dev/null | grep -qiE '^(sing-box|s-box|vx-core)\.service' ;;
-        mihomo) [ -f "/usr/local/bin/clash-meta" ] || [ -f "/usr/local/bin/mihomo" ] || systemctl list-unit-files 2>/dev/null | grep -qiE '^(mihomo|clash-meta|clash)\.service' ;;
-        cloudflared) [ -f "/usr/local/bin/cloudflared" ] || systemctl list-unit-files 2>/dev/null | grep -qiE '^(cloudflared|velkeep-argo|argo|vx-argo)\.service' ;;
+        xray) [ -f "/usr/local/x-ui/bin/xray-linux-amd64" ] || [ -f "/usr/local/x-ui/bin/xray" ] || [ -f "/usr/local/bin/aegis-xray" ] || vk_unit_exists xray || vk_unit_exists x-ui || vk_unit_exists 3x-ui ;;
+        sing-box) [ -f "/etc/s-box/sing-box" ] || vk_unit_exists sing-box || vk_unit_exists s-box || vk_unit_exists vx-core ;;
+        mihomo) [ -f "/usr/local/bin/clash-meta" ] || [ -f "/usr/local/bin/mihomo" ] || vk_unit_exists mihomo || vk_unit_exists clash-meta || vk_unit_exists clash ;;
+        cloudflared) [ -f "/usr/local/bin/cloudflared" ] || vk_unit_exists cloudflared || vk_unit_exists velkeep-argo || vk_unit_exists argo || vk_unit_exists vx-argo ;;
         *) return 1 ;; esac; }
 vk_proc_start_epoch() {
     local _etimes
@@ -708,7 +733,7 @@ collect_related_units() {
         cloudflared) echo "cloudflared vx-argo velkeep-argo argo" ;;
     esac
 }
-core_unit_exists() { systemctl list-unit-files 2>/dev/null | grep -qi "^$1\.service"; }
+core_unit_exists() { vk_unit_exists "$1"; }
 core_capture() {
     local _name="$1" _pid="$2" _unit
     [ -n "$_pid" ] && [ -r "/proc/$_pid/cmdline" ] || return 0
@@ -931,6 +956,25 @@ cleanup_velkeep_status() {
     case "$STATUS_DIR" in /tmp/velkeep-status.*) rm -rf "$STATUS_DIR" 2>/dev/null ;; esac
 }
 trap cleanup_velkeep_status EXIT
+vk_refresh_core_state() {
+    local _c _state="not_installed" _ts=0 _now
+    for _c in sing-box xray mihomo cloudflared; do
+        if [ -n "$(get_core_pid "$_c")" ]; then echo "running"; return 0; fi
+    done
+    _now=$(date +%s)
+    [ -f "$STATUS_DIR/core-installed.ts" ] && _ts=$(cat "$STATUS_DIR/core-installed.ts" 2>/dev/null || echo 0)
+    [[ "$_ts" =~ ^[0-9]+$ ]] || _ts=0
+    if [ -f "$STATUS_DIR/core-installed.stat" ] && [ $((_now - _ts)) -ge 0 ] && [ $((_now - _ts)) -le 60 ]; then
+        _state=$(cat "$STATUS_DIR/core-installed.stat" 2>/dev/null)
+        case "$_state" in stopped|not_installed) echo "$_state"; return 0 ;; esac
+    fi
+    _state="not_installed"
+    for _c in sing-box xray mihomo cloudflared; do
+        core_installed "$_c" && _state="stopped"
+    done
+    printf '%s\n' "$_state" > "$STATUS_DIR/core-installed.stat.tmp.$$" && mv "$STATUS_DIR/core-installed.stat.tmp.$$" "$STATUS_DIR/core-installed.stat"
+    printf '%s\n' "$_now" > "$STATUS_DIR/core-installed.ts.tmp.$$" && mv "$STATUS_DIR/core-installed.ts.tmp.$$" "$STATUS_DIR/core-installed.ts"
+    echo "$_state"; }
 refresh_status_async() {
     local lock="$STATUS_DIR/refresh.lock"
     if [ -n "${VK_REFRESH_PID:-}" ] && ! kill -0 "$VK_REFRESH_PID" 2>/dev/null; then
@@ -945,12 +989,7 @@ refresh_status_async() {
     fi
     if mkdir "$lock" 2>/dev/null; then
         (
-            _sb_state="not_installed"
-            for _c in sing-box xray mihomo cloudflared; do
-                if [ -n "$(get_core_pid "$_c")" ]; then _sb_state="running"; break; fi
-                core_installed "$_c" && _sb_state="stopped"
-            done
-            echo "$_sb_state" > "$STATUS_DIR/sb.stat"
+            vk_refresh_core_state > "$STATUS_DIR/sb.stat"
                 if sysctl net.ipv4.tcp_congestion_control 2>/dev/null | grep -q bbr; then
                 sys_rmem=$(sysctl -n net.core.rmem_max 2>/dev/null | tr -d '\r')
                 if [[ "$sys_rmem" == "67108864" ]]; then
@@ -2111,10 +2150,10 @@ EOF_HOOK
 source /etc/velkeep_tg.conf
 export TZ="Asia/Taipei"
 sleep 30
-if systemctl is-active --quiet sing-box 2>/dev/null || pgrep -x "sing-box" >/dev/null 2>&1; then SB_STAT="运行中 ✅"; else SB_STAT="未运行/未安装 ⚠️"; fi
-if systemctl is-active --quiet xray 2>/dev/null || pgrep -x "xray" >/dev/null 2>&1 || pgrep -x "aegis-xray" >/dev/null 2>&1 ; then XR_STAT="运行中 ✅"; else XR_STAT="未运行/未安装 ⚠️"; fi
+if timeout 5 systemctl is-active --quiet sing-box 2>/dev/null || pgrep -x "sing-box" >/dev/null 2>&1; then SB_STAT="运行中 ✅"; else SB_STAT="未运行/未安装 ⚠️"; fi
+if timeout 5 systemctl is-active --quiet xray 2>/dev/null || pgrep -x "xray" >/dev/null 2>&1 || pgrep -x "aegis-xray" >/dev/null 2>&1 ; then XR_STAT="运行中 ✅"; else XR_STAT="未运行/未安装 ⚠️"; fi
 ARGO_STAT="未运行/无自启 ⚠️"
-if systemctl is-active --quiet cloudflared 2>/dev/null || systemctl is-active --quiet velkeep-argo 2>/dev/null || systemctl is-active --quiet argo 2>/dev/null; then
+if timeout 5 systemctl is-active --quiet cloudflared 2>/dev/null || timeout 5 systemctl is-active --quiet velkeep-argo 2>/dev/null || timeout 5 systemctl is-active --quiet argo 2>/dev/null; then
     ARGO_STAT="运行中 ✅"
 else
     for _apid in $(pgrep -x cloudflared 2>/dev/null); do
@@ -2126,7 +2165,7 @@ else
     done
 fi
 if pgrep -x "mihomo" >/dev/null 2>&1 || pgrep -x "clash-meta" >/dev/null 2>&1; then MH_STAT="运行中 ✅"; elif command -v mihomo >/dev/null 2>&1 || [ -f /usr/local/bin/mihomo ] || [ -f /usr/local/bin/clash-meta ]; then MH_STAT="未运行 ⚠️"; else MH_STAT="未安装 ⚠️"; fi
-if systemctl is-active --quiet warp-go 2>/dev/null || systemctl is-active --quiet wg-quick@wgcf 2>/dev/null || systemctl is-active --quiet warp-svc 2>/dev/null || ip link show CloudflareWARP >/dev/null 2>&1 || ip link show wgcf >/dev/null 2>&1 || ip link show wg0 >/dev/null 2>&1 || ip link show warp >/dev/null 2>&1 || { systemctl is-active --quiet vx-core.service 2>/dev/null && grep -q '"warp-ep"' /etc/vx_vne/config.json 2>/dev/null; } || ss -nlt 2>/dev/null | grep -qE '127\.0\.0\.1:40000\b'; then WARP_STAT="已就绪 ✅"; else WARP_STAT="没开/未安装 ⚠️"; fi
+if timeout 5 systemctl is-active --quiet warp-go 2>/dev/null || timeout 5 systemctl is-active --quiet wg-quick@wgcf 2>/dev/null || timeout 5 systemctl is-active --quiet warp-svc 2>/dev/null || ip link show CloudflareWARP >/dev/null 2>&1 || ip link show wgcf >/dev/null 2>&1 || ip link show wg0 >/dev/null 2>&1 || ip link show warp >/dev/null 2>&1 || { timeout 5 systemctl is-active --quiet vx-core.service 2>/dev/null && grep -q '"warp-ep"' /etc/vx_vne/config.json 2>/dev/null; } || ss -nlt 2>/dev/null | grep -qE '127\.0\.0\.1:40000\b'; then WARP_STAT="已就绪 ✅"; else WARP_STAT="没开/未安装 ⚠️"; fi
 MSG="🟢 <b>[Velkeep 已恢复]</b>
 Sir，<code>$(hostname)</code> 已重启连网
 📊 <b>核心</b>
@@ -2202,7 +2241,7 @@ core_radar() {
         if pgrep -x "$a" >/dev/null 2>&1; then echo "🟢 正常"; return; fi
     done
     for u in $units; do
-        if systemctl is-active --quiet "$u" 2>/dev/null; then echo "🟢 正常"; return; fi
+        if timeout 5 systemctl is-active --quiet "$u" 2>/dev/null; then echo "🟢 正常"; return; fi
     done
     for a in $aliases; do
         command -v "$a" >/dev/null 2>&1 && { echo "🔴 掉线"; return; }
@@ -2211,7 +2250,9 @@ core_radar() {
         [ -f "$path" ] && { echo "🔴 掉线"; return; }
     done
     for u in $units; do
-        if systemctl list-unit-files 2>/dev/null | grep -qi "^${u}\.service"; then echo "🔴 掉线"; return; fi
+        for _ud in /etc/systemd/system /run/systemd/system /usr/local/lib/systemd/system /usr/lib/systemd/system /lib/systemd/system; do
+            if [ -e "$_ud/${u}.service" ] || [ -L "$_ud/${u}.service" ]; then echo "🔴 掉线"; return; fi
+        done
     done
     echo "⚪ 未安装"
 }
@@ -3405,8 +3446,8 @@ EOF_F2B
                             echo -e "${yellow}⚠️ 80端口被占：${plain}$PORT80_USER"
                             vk_read cont_renew "👉 不强杀，继续可能失败。继续？(y/n): " || break
                             [[ "${cont_renew,,}" != "y" ]] && { echo -e "${yellow}已取消${plain}"; vk_read _vk_pause "👉 回车继续" || break; continue; }; fi
-                        PRE_HOOK="systemctl stop nginx apache2 >/dev/null 2>&1"
-                        POST_HOOK="systemctl restart $WAS_ACTIVE >/dev/null 2>&1"
+                        PRE_HOOK="timeout 5 systemctl stop nginx apache2 >/dev/null 2>&1"
+                        POST_HOOK="timeout 5 systemctl restart $WAS_ACTIVE >/dev/null 2>&1"
                         echo -e "${cyan}⏳ 续签 ${renew_domain} ...${plain}"
                         VK_INTERRUPTED=0
                         if "$ACME_BIN" --renew -d "$renew_domain" --force --ecc --pre-hook "$PRE_HOOK" --post-hook "$POST_HOOK" || { ! vk_interrupted && "$ACME_BIN" --renew -d "$renew_domain" --force --pre-hook "$PRE_HOOK" --post-hook "$POST_HOOK"; }; then
@@ -4018,7 +4059,7 @@ EOF_CERT
         fi
         [ "$scan_cert_found" -eq 0 ] && echo -e "  ⚪ 无acme/letsencrypt证书"
         echo -e "\n${cyan}🚀 十二：开机启动项${plain}\n--------------------------------------------------------"
-        scan_boot=$(systemctl list-unit-files --type=service --state=enabled --no-pager --no-legend 2>/dev/null | awk '{print $1}' | sed 's/\.service$//')
+        scan_boot=$(vk_enabled_services "$SCAN_P")
         scan_boot_n=$(printf '%s\n' "$scan_boot" | grep -c .)
         scan_boot_user=$(printf '%s\n' "$scan_boot" | grep -vE "$IGNORE_SVCS|getty|console|plymouth|keyboard|setvtrgb|haveged|rc-local" | grep .)
         echo -e "  自启服务${scan_boot_n:-0}"
