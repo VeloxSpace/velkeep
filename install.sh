@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.25
-LOCAL_VERSION="6.2.25"
+# Velkeep 面板 V6.2.26
+LOCAL_VERSION="6.2.26"
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：sudo -i 后重跑。"; exit 1; fi
 VK_TMP=$(mktemp /usr/local/bin/.vk.XXXXXX) || { echo "❌ 建临时文件失败，旧面板未动。"; exit 1; }
 trap 'rm -f "$VK_TMP"; echo "已中断，旧面板未动。"; exit 130' INT
@@ -13,7 +13,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.25"
+LOCAL_VERSION="6.2.26"
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：sudo -i 后输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
     PKG_INSTALL="apt-get install -yqq"
@@ -2260,19 +2260,19 @@ EOF_P
 #!/bin/bash
 source /etc/velkeep_tg.conf
 export TZ="Asia/Taipei"
+if command -v flock >/dev/null 2>&1; then exec 9>/tmp/velkeep_watchdog.lock; flock -n 9 || exit 0; fi
 check_core() {
     local name="$1" aliases="$2" units="$3" paths="$4" a u path installed=0 running=0
     for a in $aliases; do pgrep -x "$a" >/dev/null 2>&1 && running=1; done
-    for u in $units; do systemctl is-active --quiet "$u" 2>/dev/null && running=1; done
-    [ "$running" -eq 1 ] && installed=1
-    if [ "$installed" -eq 0 ]; then
+    if [ "$running" -eq 0 ]; then
         for a in $aliases; do command -v "$a" >/dev/null 2>&1 && installed=1; done
         for path in $paths; do [ -f "$path" ] && installed=1; done
         for u in $units; do
-            systemctl list-unit-files 2>/dev/null | grep -qi "^${u}\.service" && installed=1
+            [ -e "/etc/systemd/system/${u}.service" ] || [ -e "/run/systemd/system/${u}.service" ] || [ -e "/usr/lib/systemd/system/${u}.service" ] || [ -e "/lib/systemd/system/${u}.service" ] && installed=1
         done
+        [ "$installed" -eq 0 ] && return 0
+        for u in $units; do timeout 5 systemctl is-active --quiet "$u" 2>/dev/null && running=1; done
     fi
-    [ "$installed" -eq 0 ] && return 0
     local FLAG_FILE="/tmp/${name}_dead.flag" MSG
     if [ "$running" -eq 0 ]; then
         if [ ! -f "$FLAG_FILE" ]; then
