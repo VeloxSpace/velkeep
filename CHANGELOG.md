@@ -1,5 +1,9 @@
 # 更新日志
 
+## 6.2.28
+
+- SSH 登录报警修普通用户不报：凭证仍 600 不放宽，部署/升级迁移写 sudoers drop-in，只准普通用户免密以 root 跑 root 拥有的报警脚本（visudo 校验、440），钩子普通用户走 sudo -n 并透传 SSH_CLIENT、无 sudo 回退直跑、root 直登不变；卸报警/删凭证/U 卸载同步删 sudoers。升级即补已部署机器，不用重部署
+
 ## 6.2.27
 
 - 面板本体清掉 list-unit-files 全量枚举：核心装没装（core_installed/core_unit_exists、6 号、状态刷新）与 23 号自启扫描全改查 unit 文件/启用软链存在；面板与安装迁移的 systemctl 一律 timeout 5 封顶（日报/开机通报模板同步），systemd 卡住时面板不再跟着卡；状态刷新 installed 结果缓存 60 秒，不再每轮重查。日报/开机通报模板改动须在 14 号重新部署才生效

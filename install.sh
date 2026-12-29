@@ -1,6 +1,6 @@
 #!/bin/bash
-# Velkeep 面板 V6.2.27
-LOCAL_VERSION="6.2.27"
+# Velkeep 面板 V6.2.28
+LOCAL_VERSION="6.2.28"
 if command -v timeout >/dev/null 2>&1; then systemctl() { timeout 5 systemctl "$@"; }; fi
 if [ "$(id -u)" -ne 0 ]; then echo "❌ 用 root 运行：sudo -i 后重跑。"; exit 1; fi
 VK_TMP=$(mktemp /usr/local/bin/.vk.XXXXXX) || { echo "❌ 建临时文件失败，旧面板未动。"; exit 1; }
@@ -14,7 +14,7 @@ cyan='\033[1;36m'
 red='\033[1;31m'
 purple='\033[38;5;207m' 
 plain='\033[0m'
-LOCAL_VERSION="6.2.27"
+LOCAL_VERSION="6.2.28"
 if command -v timeout >/dev/null 2>&1; then systemctl() { timeout 5 systemctl "$@"; }; fi
 if [ "$(id -u)" -ne 0 ]; then echo -e "${red}❌ 用 root 运行：sudo -i 后输 vk。${plain}"; exit 1; fi
 if command -v apt-get >/dev/null 2>&1; then
@@ -2113,12 +2113,18 @@ EOF_BBR
                         echo -e "${cyan}写 SSH/开机报警...${plain}"
                         cat << 'EOF2' > /usr/local/bin/ssh_tg_alert.sh
 #!/bin/bash
+if [ -n "$SUDO_USER" ]; then
+    _gp=$(awk '/^PPid:/{print $2}' "/proc/$PPID/status" 2>/dev/null)
+    _real=$(tr '\0' '\n' < "/proc/$_gp/environ" 2>/dev/null | sed -n 's/^SSH_CLIENT=//p' | head -n 1)
+    [ -n "$_real" ] && SSH_CLIENT="$_real"
+fi
 [ -n "$SSH_CLIENT" ] || exit 0
 [ -r /etc/velkeep_tg.conf ] || exit 0
 source /etc/velkeep_tg.conf
 if [ -z "$TG_ALERT_TRIGGERED" ]; then
     export TG_ALERT_TRIGGERED=1
     USER_IP=$(echo $SSH_CLIENT | awk '{print $1}')
+    echo "$USER_IP" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]+$' || exit 0
     if [ -n "$USER_IP" ]; then
         GEO_INFO=$(curl -s4m3 "http://ip-api.com/line/$USER_IP?lang=zh-CN&fields=country,city,isp" | tr '\n' ' ' | sed 's/ $//')
         [ -z "$GEO_INFO" ] && GEO_INFO="未知/超时"
@@ -2136,15 +2142,32 @@ Sir，<code>$(hostname)</code> 已登录
     fi
 fi
 EOF2
-                        chmod +x /usr/local/bin/ssh_tg_alert.sh
+                        chown root:root /usr/local/bin/ssh_tg_alert.sh; chmod 755 /usr/local/bin/ssh_tg_alert.sh
                         sed -i '/ssh_tg_alert.sh/d' /etc/profile /etc/bash.bashrc
                         mkdir -p /etc/profile.d
+                        if command -v sudo >/dev/null 2>&1; then
+                            mkdir -p /etc/sudoers.d
+                            _sd_tmp=$(mktemp /etc/sudoers.d/.velkeep-ssh-alert.XXXXXX 2>/dev/null)
+                            if [ -n "$_sd_tmp" ] && printf '%s\n' 'Defaults!/usr/local/bin/ssh_tg_alert.sh env_keep += "SSH_CLIENT"' 'ALL ALL=(root) NOPASSWD: /usr/local/bin/ssh_tg_alert.sh ""' > "$_sd_tmp" && chown root:root "$_sd_tmp" && chmod 440 "$_sd_tmp" && { ! command -v visudo >/dev/null 2>&1 || visudo -c -f "$_sd_tmp" >/dev/null 2>&1; } && mv -f "$_sd_tmp" /etc/sudoers.d/velkeep-ssh-alert; then
+                                echo -e "${green}✅ 普通用户登录报警已授权（只准跑报警脚本，凭证仍600）${plain}"
+                            else
+                                [ -n "$_sd_tmp" ] && rm -f "$_sd_tmp"
+                                echo -e "${yellow}⚠️ sudoers写入失败，普通用户登录可能不报警，root登录不受影响${plain}"
+                            fi
+                        fi
                         cat << 'EOF_HOOK' > /etc/profile.d/velkeep-ssh-alert.sh
 if [ -n "$SSH_CLIENT" ] && [ -z "$TG_ALERT_TRIGGERED" ]; then
     export TG_ALERT_TRIGGERED=1
-    env -u TG_ALERT_TRIGGERED /usr/local/bin/ssh_tg_alert.sh >/dev/null 2>&1 &
+    if [ "$(id -u)" -eq 0 ]; then
+        env -u TG_ALERT_TRIGGERED /usr/local/bin/ssh_tg_alert.sh >/dev/null 2>&1 &
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo -n /usr/local/bin/ssh_tg_alert.sh >/dev/null 2>&1 &
+    else
+        env -u TG_ALERT_TRIGGERED /usr/local/bin/ssh_tg_alert.sh >/dev/null 2>&1 &
+    fi
 fi
 EOF_HOOK
+                        chown root:root /etc/profile.d/velkeep-ssh-alert.sh; chmod 644 /etc/profile.d/velkeep-ssh-alert.sh
                         cat << 'EOF2' > /usr/local/bin/tg_boot_alert.sh
 #!/bin/bash
 source /etc/velkeep_tg.conf
@@ -2353,7 +2376,7 @@ EOF_WATCH
                             if [[ "${_del_alert_confirm,,}" != "y" ]]; then
                                 echo -e "${yellow}取消，报警保留。${plain}"
                             else
-                                rm -f /usr/local/bin/ssh_tg_alert.sh /etc/profile.d/velkeep-ssh-alert.sh /usr/local/bin/tg_boot_alert.sh /etc/systemd/system/tg_boot_alert.service /usr/local/bin/velkeep_pulse_alert.sh /usr/local/bin/velkeep_watchdog.sh /tmp/*_dead.flag
+                                rm -f /usr/local/bin/ssh_tg_alert.sh /etc/profile.d/velkeep-ssh-alert.sh /etc/sudoers.d/velkeep-ssh-alert /usr/local/bin/tg_boot_alert.sh /etc/systemd/system/tg_boot_alert.service /usr/local/bin/velkeep_pulse_alert.sh /usr/local/bin/velkeep_watchdog.sh /tmp/*_dead.flag
                                 for _pf in /etc/profile /etc/bash.bashrc; do [ -f "$_pf" ] && sed -i '/ssh_tg_alert.sh/d' "$_pf"; done
                                 systemctl disable --now tg_boot_alert.service >/dev/null 2>&1
                                 systemctl daemon-reload 2>/dev/null
@@ -2363,6 +2386,7 @@ EOF_WATCH
                                 _alert_left=""
                                 [ -e /usr/local/bin/ssh_tg_alert.sh ] && _alert_left="$_alert_left 登录报警"
                                 [ -e /etc/profile.d/velkeep-ssh-alert.sh ] && _alert_left="$_alert_left 钩子"
+                                [ -e /etc/sudoers.d/velkeep-ssh-alert ] && _alert_left="$_alert_left sudoers"
                                 grep -qs "ssh_tg_alert.sh" /etc/profile /etc/bash.bashrc 2>/dev/null && _alert_left="$_alert_left profile钩子"
                                 [ -e /usr/local/bin/tg_boot_alert.sh ] && _alert_left="$_alert_left 开机通知"
                                 [ -e /etc/systemd/system/tg_boot_alert.service ] && _alert_left="$_alert_left 开机服务"
@@ -2416,7 +2440,7 @@ EOF_WATCH
                                     rm -f /etc/velkeep_tg.conf
                                     unset GLOBAL_TG_TOKEN GLOBAL_TG_CHATID
                                     tg_token=""; tg_chatid=""; new_token=""; new_chatid=""; MASKED_TOKEN=""; MASKED_CHAT=""
-                                    rm -f /usr/local/bin/ssh_tg_alert.sh /etc/profile.d/velkeep-ssh-alert.sh /usr/local/bin/tg_boot_alert.sh /etc/systemd/system/tg_boot_alert.service /usr/local/bin/velkeep_pulse_alert.sh /usr/local/bin/velkeep_watchdog.sh /tmp/*_dead.flag
+                                    rm -f /usr/local/bin/ssh_tg_alert.sh /etc/profile.d/velkeep-ssh-alert.sh /etc/sudoers.d/velkeep-ssh-alert /usr/local/bin/tg_boot_alert.sh /etc/systemd/system/tg_boot_alert.service /usr/local/bin/velkeep_pulse_alert.sh /usr/local/bin/velkeep_watchdog.sh /tmp/*_dead.flag
                                     for _pf in /etc/profile /etc/bash.bashrc; do [ -f "$_pf" ] && sed -i '/ssh_tg_alert.sh/d' "$_pf"; done
                                     systemctl disable --now tg_boot_alert.service >/dev/null 2>&1
                                     if crontab -l 2>/dev/null | grep -qE "api.telegram.org|velkeep_pulse_alert.sh|velkeep_watchdog.sh|velkeep-pulse-tz"; then
@@ -2426,6 +2450,7 @@ EOF_WATCH
                                     _cred_left=""
                                     [ -e /etc/velkeep_tg.conf ] && _cred_left="$_cred_left 凭证"
                                     [ -e /etc/profile.d/velkeep-ssh-alert.sh ] && _cred_left="$_cred_left 钩子"
+                                    [ -e /etc/sudoers.d/velkeep-ssh-alert ] && _cred_left="$_cred_left sudoers"
                                     grep -qs "ssh_tg_alert.sh" /etc/profile /etc/bash.bashrc 2>/dev/null && _cred_left="$_cred_left profile钩子"
                                     [ -e /usr/local/bin/ssh_tg_alert.sh ] && _cred_left="$_cred_left 登录报警"
                                     crontab -l 2>/dev/null | grep -qE "velkeep_pulse_alert.sh|velkeep_watchdog.sh" && _cred_left="$_cred_left 定时"
@@ -4133,7 +4158,7 @@ EOF_CERT
                 rm -f /tmp/velkeep_core_latest.cache /run/velkeep_core_latest.cache /tmp/velkeep_warn_*.lock /tmp/.velkeep_tg_pushed /tmp/velkeep_attacks.tmp /tmp/velkeep_panel.bak /tmp/velkeep_update.sh
                 rm -f /tmp/velkeep-attacks.* /tmp/velkeep-tgflag.* /tmp/velkeep-key.* 2>/dev/null
                 rm -rf /tmp/velkeep-core.* /tmp/velkeep-fetch.* /tmp/velkeep-nt.* /tmp/velkeep-filelist.* /tmp/velkeep-ota.* /tmp/velkeep-sshd.*
-                rm -f /usr/local/bin/ssh_tg_alert.sh /usr/local/bin/tg_boot_alert.sh /usr/local/bin/ssh_tg_alert.sh.bak /usr/local/bin/tg_boot_alert.sh.bak
+                rm -f /usr/local/bin/ssh_tg_alert.sh /usr/local/bin/tg_boot_alert.sh /usr/local/bin/ssh_tg_alert.sh.bak /usr/local/bin/tg_boot_alert.sh.bak /etc/sudoers.d/velkeep-ssh-alert
                 rm -f /usr/local/bin/velkeep_pulse_alert.sh /usr/local/bin/velkeep_watchdog.sh /usr/local/bin/velox_pulse_alert.sh /usr/local/bin/velox_watchdog.sh /usr/local/bin/velox_traffic_alert.sh /usr/local/bin/velox_cert_alert.sh /tmp/*_dead.flag
                 rm -f /usr/local/bin/velkeep_pulse_alert.sh.bak /usr/local/bin/velkeep_watchdog.sh.bak /usr/local/bin/velox_pulse_alert.sh.bak /usr/local/bin/velox_watchdog.sh.bak
                 for _pf in /etc/profile /etc/bash.bashrc; do [ -f "$_pf" ] && sed -i '/ssh_tg_alert.sh/d' "$_pf"; done; rm -f /etc/profile.d/velkeep-ssh-alert.sh /etc/profile.d/velkeep-ssh-alert.sh.bak /etc/ssh/sshd_config.velkeep.bak
@@ -4376,12 +4401,38 @@ for _mig_f in ssh_tg_alert.sh velkeep_watchdog.sh velox_watchdog.sh velkeep_traf
             echo "⚠️ ${_mig_f}标题刷新失败，已恢复备份"
         fi
     fi; done
-if [ -f /etc/profile.d/velkeep-ssh-alert.sh ] && grep -q '^    /usr/local/bin/ssh_tg_alert.sh' /etc/profile.d/velkeep-ssh-alert.sh; then
-    if cp -a /etc/profile.d/velkeep-ssh-alert.sh /etc/profile.d/velkeep-ssh-alert.sh.bak && sed -i 's#^    /usr/local/bin/ssh_tg_alert.sh#    env -u TG_ALERT_TRIGGERED /usr/local/bin/ssh_tg_alert.sh#' /etc/profile.d/velkeep-ssh-alert.sh && grep -q 'env -u TG_ALERT_TRIGGERED /usr/local/bin/ssh_tg_alert.sh' /etc/profile.d/velkeep-ssh-alert.sh; then
-        echo "✅ SSH报警hook已修复"
+if [ -f /usr/local/bin/ssh_tg_alert.sh ] && [ -f /etc/profile.d/velkeep-ssh-alert.sh ]; then
+    chown root:root /usr/local/bin/ssh_tg_alert.sh 2>/dev/null; chmod 755 /usr/local/bin/ssh_tg_alert.sh 2>/dev/null
+    if command -v sudo >/dev/null 2>&1 && [ ! -f /etc/sudoers.d/velkeep-ssh-alert ]; then
+        mkdir -p /etc/sudoers.d
+        _sd_tmp=$(mktemp /etc/sudoers.d/.velkeep-ssh-alert.XXXXXX 2>/dev/null)
+        if [ -n "$_sd_tmp" ] && printf '%s\n' 'Defaults!/usr/local/bin/ssh_tg_alert.sh env_keep += "SSH_CLIENT"' 'ALL ALL=(root) NOPASSWD: /usr/local/bin/ssh_tg_alert.sh ""' > "$_sd_tmp" && chown root:root "$_sd_tmp" && chmod 440 "$_sd_tmp" && { ! command -v visudo >/dev/null 2>&1 || visudo -c -f "$_sd_tmp" >/dev/null 2>&1; } && mv -f "$_sd_tmp" /etc/sudoers.d/velkeep-ssh-alert; then
+            echo "✅ SSH报警已补普通用户授权(只准跑报警脚本，凭证仍600)"
+        else
+            [ -n "$_sd_tmp" ] && rm -f "$_sd_tmp"
+            echo "⚠️ SSH报警sudoers写入失败，普通用户登录可能不报警"
+            _mig_fail=1
+        fi
+    fi
+    if ! grep -q 'sudo -n /usr/local/bin/ssh_tg_alert.sh' /etc/profile.d/velkeep-ssh-alert.sh; then
+        if cp -a /etc/profile.d/velkeep-ssh-alert.sh /etc/profile.d/velkeep-ssh-alert.sh.bak && cat > /etc/profile.d/velkeep-ssh-alert.sh <<'EOF_HOOK' && chown root:root /etc/profile.d/velkeep-ssh-alert.sh && chmod 644 /etc/profile.d/velkeep-ssh-alert.sh && bash -n /etc/profile.d/velkeep-ssh-alert.sh; then
+if [ -n "$SSH_CLIENT" ] && [ -z "$TG_ALERT_TRIGGERED" ]; then
+    export TG_ALERT_TRIGGERED=1
+    if [ "$(id -u)" -eq 0 ]; then
+        env -u TG_ALERT_TRIGGERED /usr/local/bin/ssh_tg_alert.sh >/dev/null 2>&1 &
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo -n /usr/local/bin/ssh_tg_alert.sh >/dev/null 2>&1 &
     else
-        echo "⚠️ SSH报警hook修复失败，备份在/etc/profile.d/velkeep-ssh-alert.sh.bak"
-        _mig_fail=1
+        env -u TG_ALERT_TRIGGERED /usr/local/bin/ssh_tg_alert.sh >/dev/null 2>&1 &
+    fi
+fi
+EOF_HOOK
+            echo "✅ SSH报警hook已升级(普通用户走sudo，.bak)"
+        else
+            [ -f /etc/profile.d/velkeep-ssh-alert.sh.bak ] && cp -a /etc/profile.d/velkeep-ssh-alert.sh.bak /etc/profile.d/velkeep-ssh-alert.sh
+            echo "⚠️ SSH报警hook升级失败，已恢复备份"
+            _mig_fail=1
+        fi
     fi
 fi
 if [ ! -f /root/.velkeep_fleet_nodes.txt ] && [ -f /root/.velox_fleet_nodes.txt ]; then
