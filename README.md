@@ -1,9 +1,26 @@
-# Velkeep VPS Panel v6.2.28
+# Velkeep VPS Panel
+
+[![Release](https://img.shields.io/github/v/release/VeloxSpace/velkeep?style=flat-square&color=22D3EE)](https://github.com/VeloxSpace/velkeep/releases)
 
 [![OS](https://img.shields.io/badge/OS-Ubuntu%20%7C%20Debian-orange.svg)]()
 [![Language](https://img.shields.io/badge/Language-Pure%20Bash-blue.svg)]()
 
 纯 Bash VPS 面板，单文件、零常驻，Ubuntu / Debian。
+
+![velkeep 面板主菜单](docs/menu.jpg)
+
+*主菜单：23 个功能分五组，输编号进入，输 0 退出。*
+
+## 菜单一览
+
+| 分组 | 功能 |
+| --- | --- |
+| 一：系统运维 | 系统信息、磁盘占用、运行时间/负载、内存报告、CPU/内存监控 |
+| 二：网络调优 | 代理核心管理、WARP/Argo 出站详情、BBR 加速、清理垃圾/释放内存、重启 VPS |
+| 三：代理核心 | 流媒体解锁检测（VeloxUnlock）、IP 纯净度/风险检测、线路检测、SSH 登录 TG 报警/开机通知 |
+| 四：防御/自动化 | 流量统计与阈值报警、Swap 管理、改主机名、系统维护/换内核、SSH 安全防御 |
+| 五：备份/扫描 | 定时任务、Acme 证书、资产备份、全机资产扫描 |
+| 其它 | `i` 升级、`U` 卸载、`0` 退出 |
 
 ## 功能
 
@@ -26,8 +43,8 @@ bash <(curl -sL https://raw.githubusercontent.com/VeloxSpace/velkeep/main/instal
 
 主菜单按 `U`。只删面板、防御脚本和面板的定时任务；vnstat 历史、Swap、主机名、你的定时任务默认保留，个别单独问、默认不删。
 
-## 作者
+---
 
-* **GitHub**: [github.com/VeloxSpace](https://github.com/VeloxSpace)
-* **Blog**: [222382.xyz](https://222382.xyz)
-* **Telegram**: [@Velox95](https://t.me/Velox95)
+**VeloxSpace** · [Blog](https://222382.xyz) · [Telegram](https://t.me/Velox95)
+
+其它项目：[AetherCore](https://github.com/VeloxSpace/AetherCore) · [VeloxUnlock](https://github.com/VeloxSpace/VeloxUnlock) · [Polaris](https://github.com/VeloxSpace/Polaris) · [Shelf](https://github.com/VeloxSpace/Shelf) · [aegis-x](https://github.com/VeloxSpace/aegis-x)
